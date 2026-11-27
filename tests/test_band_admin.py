@@ -85,3 +85,48 @@ def test_saving_marks_the_dates_checked(admin_client, settings, django_capture_o
     assert band.checked_at and timezone.now() - band.checked_at < timedelta(minutes=1)
     page = (settings.PUBLIC_DIR / "damantra" / "index.html").read_text()
     assert f"Dates checked on {timezone.localdate():%-d %b %Y}</p>" in page
+
+
+def test_an_empty_time_is_not_announced_yet(admin_client):
+    band = Band.objects.create(name="Damantra", slug="damantra")
+    venue = Venue.objects.create(name="Le Plan", city="Ris-Orangis")
+    form = {
+        "band": band.pk,
+        "venue": venue.pk,
+        "starts_at_0": "2030-05-01",
+        "starts_at_1": "",
+        "status": "planned",
+        "entry": "tickets",
+        "announced_at_0": "2030-01-01",
+        "announced_at_1": "12:00",
+    }
+    admin_client.post("/admin/concerts/concert/add/", form)
+    concert = Concert.objects.get()
+    assert concert.time_tba and timezone.localtime(concert.starts_at).isoformat()[:16] == "2030-05-01T00:00"
+    page = admin_client.get(f"/admin/concerts/concert/{concert.pk}/change/").content.decode()
+    assert 'name="starts_at_1" class="vTimeField" size="8" required' not in page
+    assert 'value="2030-05-01"' in page and 'name="starts_at_1" value=' not in page  # the time box stays empty
+    admin_client.post(f"/admin/concerts/concert/{concert.pk}/change/", form | {"starts_at_1": "20:30"})
+    concert.refresh_from_db()
+    assert not concert.time_tba and timezone.localtime(concert.starts_at).hour == 20  # the time announced
+
+
+def test_missing_filter_lists_upcoming_concerts_without_link_or_time(admin_client):
+    band = Band.objects.create(name="Damantra", slug="damantra")
+
+    def concert(days, **fields):
+        venue = Venue.objects.create(name=f"Venue {days}", city="Nantes")
+        return Concert.objects.create(band=band, venue=venue, starts_at=timezone.now() + timedelta(days=days), **fields)
+
+    concert(3, ticket_url="https://example.org/tickets", time_tba=True)
+    concert(4)  # no link
+    concert(5, ticket_url="https://example.org/tickets")  # nothing missing
+    concert(-3)  # past
+    concert(6, status=Concert.Status.CANCELLED)
+
+    def listed(missing):
+        page = admin_client.get(f"/admin/concerts/concert/?missing={missing}").content.decode()
+        return [days for days in (3, 4, 5, -3, 6) if f"Venue {days} (" in page]
+
+    assert listed("link") == [4]
+    assert listed("time") == [3]
