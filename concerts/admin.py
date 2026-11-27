@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from datetime import time
 from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
@@ -55,6 +56,20 @@ class VenueLinkInline(admin.TabularInline):
     extra = 1
 
 
+class DateAndOptionalTime(forms.SplitDateTimeField):
+    """The date, then a time that may stay empty: an empty time is stored as midnight, and the form marks the
+    time as not announced (ConcertForm.clean), so no time is ever invented."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(require_all_fields=False, **kwargs)
+        self.fields[1].required = False
+
+    def compress(self, data_list: Any) -> Any:
+        if data_list and data_list[0] and not data_list[1]:
+            data_list = (data_list[0], time())
+        return super().compress(data_list)
+
+
 class ConcertForm(forms.ModelForm):
     """A concert, on its own page or in its block on the band's page. The other bands are typed as one line of
     names, in order: Django cannot put a table of them inside the band page's blocks, and one line is quicker to
@@ -69,6 +84,21 @@ class ConcertForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.initial["other_bands"] = ", ".join(self.instance.other_band_names())
+        if "starts_at" in self.fields:
+            admin_field = self.fields["starts_at"]
+            self.fields["starts_at"] = DateAndOptionalTime(
+                label=admin_field.label,
+                widget=admin_field.widget,
+                help_text="Leave the time empty if it is not announced yet.",
+            )
+            if self.instance.pk and self.instance.time_tba:  # the day, and an empty time box
+                self.initial["starts_at"] = [timezone.localdate(self.instance.starts_at), None]
+
+    def clean(self) -> dict[str, Any] | None:
+        cleaned = super().clean()
+        if "starts_at" in self.fields:
+            self.instance.time_tba = not self["starts_at"].data[1]
+        return cleaned
 
     def clean_other_bands(self) -> list[str]:
         return [name.strip() for name in self.cleaned_data["other_bands"].split(",") if name.strip()]
@@ -103,30 +133,19 @@ class ConcertForm(forms.ModelForm):
                 concert.other_bands.create(band=band, name=name)
 
 
+# A concert's fields, in its block on the band's page and on its own page
+CONCERT_FIELDS: list[Any] = ["starts_at", "ends_at", "venue", "event", "status", ("ticket_url", "entry"), "other_bands"]
+# Rarely needed, so folded at the bottom: the previous date is set on its own, cleared by hand only to undo a typo
+CONCERT_MORE: Any = ("More", {"fields": ["previous_starts_at", "announced_at"], "classes": ["collapse"]})
+
+
 class ConcertInline(admin.StackedInline):
     """One block per concert rather than a wide table: easier to read and fill in on a phone."""
 
     model = Concert
     form = ConcertForm
     extra = 1
-    fieldsets = [
-        (
-            None,
-            {
-                "fields": [
-                    ("starts_at", "time_tba"),
-                    "ends_at",
-                    "venue",
-                    "event",
-                    "status",
-                    ("ticket_url", "entry"),
-                    "other_bands",
-                ]
-            },
-        ),
-        # Rarely needed: the previous date is set on its own, cleared by hand only to undo a typo
-        ("More", {"fields": ["previous_starts_at", "announced_at"], "classes": ["collapse"]}),
-    ]
+    fieldsets = [(None, {"fields": CONCERT_FIELDS}), CONCERT_MORE]
     autocomplete_fields = ["venue", "event"]
     show_change_link = True
 
@@ -171,7 +190,7 @@ class StyleForm(forms.ModelForm):
             self.initial["use_" + name] = bool(self.initial.get(name))
             self.initial[name] = self.initial.get(name) or default
 
-    def clean(self) -> dict[str, Any]:
+    def clean(self) -> dict[str, Any] | None:
         for name in self.COLORS:
             if not self.cleaned_data.get("use_" + name):
                 self.cleaned_data[name] = ""
@@ -525,12 +544,30 @@ class EventAdmin(admin.ModelAdmin):
         return popup_pick(request, event)
 
 
+class MissingFilter(admin.SimpleListFilter):
+    """Upcoming concerts still missing their link or their time, soonest first: what is left to look for."""
+
+    title = "missing"
+    parameter_name = "missing"
+
+    def lookups(self, request: HttpRequest, model_admin: Any) -> list[tuple[str, str]]:
+        return [("link", "link"), ("time", "time")]
+
+    def queryset(self, request: HttpRequest, queryset: QuerySet[Concert]) -> QuerySet[Concert]:
+        missing = {"link": Q(ticket_url=""), "time": Q(time_tba=True)}.get(self.value() or "")
+        if missing is None:
+            return queryset
+        upcoming = queryset.filter(starts_at__gte=public.start_of_today()).exclude(status=Concert.Status.CANCELLED)
+        return upcoming.filter(missing)
+
+
 @admin.register(Concert)
 class ConcertAdmin(admin.ModelAdmin):
     list_display = ["starts_at", "band", "venue", "status"]
-    list_filter = ["status", ("band", admin.RelatedOnlyFieldListFilter), "venue__city"]
+    list_filter = ["status", MissingFilter, ("band", admin.RelatedOnlyFieldListFilter), "venue__city"]
     search_fields = ["band__name", "venue__name", "venue__city", "other_bands__name", "other_bands__band__name"]
     form = ConcertForm
+    fieldsets = [(None, {"fields": ["band", *CONCERT_FIELDS]}), CONCERT_MORE]
     date_hierarchy = "starts_at"
     autocomplete_fields = ["band", "venue", "event"]
 
