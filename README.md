@@ -63,6 +63,10 @@ settings are at the top of the file, and without a token or app password it only
 `weekend` after the network, run on Thursdays hourly from 18:00 to 21:00, it posts the weekend's concerts, one
 post per genre.
 
+`integrations/instagram.py` prepares the same weekend for Instagram, in French, to post by hand: cards to post as
+a carousel, the caption, each card's alternative text and the accounts to tag, in an `instagram/` folder. Run it
+on a computer with the development dependencies (it needs Pillow): `python -m integrations.instagram`.
+
 ## Development
 
 Before each commit:
@@ -82,3 +86,4 @@ Tests never use the network: outside services are tested on recorded responses i
 - Concert dates and band information: [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 - Venues imported from OpenStreetMap: © OpenStreetMap contributors, under the
   [Open Database License](https://opendatacommons.org/licenses/odbl/).
+- Font in `integrations/fonts/` (Atkinson Hyperlegible Next): [SIL Open Font License 1.1](integrations/fonts/OFL.txt).
