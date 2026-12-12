@@ -211,6 +211,23 @@ def run(
     save(state)
 
 
+def this_friday(today: date) -> date:
+    """The Friday of today's week: the weekend announced from Monday to Sunday."""
+    return today + timedelta(days=4 - today.weekday())
+
+
+def weekend_concerts(events: list[Entry], today: date) -> list[Entry]:
+    """The concerts from this week's Friday to Sunday, cancelled ones left out, in date order: what the weekend
+    posts announce, here and on Instagram (instagram.py)."""
+    friday = this_friday(today)
+    days = {(friday + timedelta(days=n)).isoformat() for n in range(3)}
+    return [
+        entry
+        for entry in sorted(events, key=lambda entry: entry["event"]["startDate"])
+        if entry["event"]["startDate"][:10] in days and not is_cancelled(entry)
+    ]
+
+
 def weekend_posts(genre: str, entries: list[Entry], site: str, max_length: int) -> list[str]:
     """One genre's concerts of the weekend: one post, or a thread when they do not fit."""
 
@@ -243,16 +260,14 @@ def weekend(
     """Thursday's posts: the concerts from Friday to Sunday, one per genre, followed by the fans of the style.
     A band in two genres is in both; a band without genre in "Concerts this weekend". At most PER_HOUR posts a
     run, a genre's thread never cut: the next run goes on, and the state remembers the genres done."""
-    friday = today + timedelta(days=4 - today.weekday())  # this week's
+    friday = this_friday(today)
     if not saved or saved["weekend"] != friday.isoformat():
         saved = {"weekend": friday.isoformat(), "done": []}
     state = saved
-    days = {(friday + timedelta(days=n)).isoformat() for n in range(3)}
     genres: dict[str, list[Entry]] = {}
-    for entry in sorted(events, key=lambda entry: entry["event"]["startDate"]):
-        if entry["event"]["startDate"][:10] in days and not is_cancelled(entry):
-            for genre in entry["band"].get("genres") or [""]:
-                genres.setdefault(genre, []).append(entry)
+    for entry in weekend_concerts(events, today):
+        for genre in entry["band"].get("genres") or [""]:
+            genres.setdefault(genre, []).append(entry)
     left = PER_HOUR
     for genre, entries in genres.items():
         if genre in state["done"]:
