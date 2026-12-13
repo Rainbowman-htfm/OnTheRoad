@@ -5,9 +5,10 @@ remembers what it posted in a small JSON file of its own, one per network.
 
 Run it every 15 minutes, once per network:  python integrations/bot.py mastodon
                                             python integrations/bot.py bluesky
-A network down does not hold up the other. Once a week, the weekend's concerts, one post per genre:
-  python integrations/bot.py mastodon weekend   on Thursdays, hourly from 18:00 to 21:00
-A busy weekend is then spread over the runs; posted only once, whatever the number of runs. Settings, from the environment or the .env file next to manage.py:
+A network down does not hold up the other. Twice a week, the coming concerts, one post per genre:
+  python integrations/bot.py mastodon week      Saturdays at 18:00, 19:00, 20:00 and 21:00: next Monday to Sunday
+  python integrations/bot.py mastodon weekend   Thursdays at the same hours: Friday to Sunday
+A busy week is then spread over the runs; posted only once, whatever the number of runs. Settings, from the environment or the .env file next to manage.py:
   BOT_SITE_URL          the site to announce, "https://ontheroad.alwaysdata.net"
   MASTODON_URL          the bot's instance, "https://mastodon.example"
   MASTODON_TOKEN        its application's token (write:statuses only)
@@ -16,7 +17,8 @@ A busy weekend is then spread over the runs; posted only once, whatever the numb
   BLUESKY_APP_PASSWORD  an app password (Settings > Privacy and security > App passwords), never the account's
   BLUESKY_URL           its server, "https://bsky.social" by default
 Without the token or the app password, posts are printed, not sent. What it posted: mastodon_bot.json and
-bluesky_bot.json next to manage.py, and mastodon_weekend.json and bluesky_weekend.json for the weekend.
+bluesky_bot.json next to manage.py, and mastodon_weekly.json and bluesky_weekly.json for the weekly posts (the
+week's and the weekend's never overlap: each starts over on its own first day).
 
 After moving the site to another domain, delete the state files: the concerts' identifiers contain the domain,
 so every date would look new. The next run then starts over, without announcing anything.
@@ -216,11 +218,25 @@ def this_friday(today: date) -> date:
     return today + timedelta(days=4 - today.weekday())
 
 
-def weekend_concerts(events: list[Entry], today: date) -> list[Entry]:
-    """The concerts from this week's Friday to Sunday, cancelled ones left out, in date order: what the weekend
-    posts announce, here and on Instagram (instagram.py)."""
-    friday = this_friday(today)
-    days = {(friday + timedelta(days=n)).isoformat() for n in range(3)}
+def next_monday(today: date) -> date:
+    return today + timedelta(days=7 - today.weekday())
+
+
+# The weekly posts: their first day from the day of the run, how many days, and their title. The week, on
+# Saturdays, brings the concerts from Monday to Thursday, which the weekend leaves out; the weekend, on Thursdays,
+# reminds the ones that count most
+PERIODS = {"week": (next_monday, 7, "next week"), "weekend": (this_friday, 3, "this weekend")}
+
+
+def period_days(today: date, period: str) -> list[date]:
+    start, length, _ = PERIODS[period]
+    return [start(today) + timedelta(days=n) for n in range(length)]
+
+
+def period_concerts(events: list[Entry], today: date, period: str) -> list[Entry]:
+    """The period's concerts, cancelled ones left out, in date order: what the weekly posts announce, here and on
+    Instagram (instagram.py)."""
+    days = {day.isoformat() for day in period_days(today, period)}
     return [
         entry
         for entry in sorted(events, key=lambda entry: entry["event"]["startDate"])
@@ -228,14 +244,14 @@ def weekend_concerts(events: list[Entry], today: date) -> list[Entry]:
     ]
 
 
-def weekend_posts(genre: str, entries: list[Entry], site: str, max_length: int) -> list[str]:
-    """One genre's concerts of the weekend: one post, or a thread when they do not fit."""
+def weekly_posts(genre: str, entries: list[Entry], site: str, max_length: int, period: str) -> list[str]:
+    """One genre's concerts of the period: one post, or a thread when they do not fit."""
 
     def compose(shown: list[Entry]) -> str:
         cities = (entry["event"]["location"]["address"]["addressLocality"] for entry in shown)
         tags = dict.fromkeys(["#concert", hashtag(genre), *(hashtag(city) for city in cities)])
         lines = (f"{when(entry['event'])} – {entry['band']['name']} at {place(entry)}" for entry in shown)
-        title = f"{genre or 'Concerts'} this weekend"
+        title = f"{genre or 'Concerts'} {PERIODS[period][2]}"
         return "\n".join([title, "", *lines, "", site + "/", "", " ".join(tag for tag in tags if tag)])
 
     posts: list[str] = []
@@ -248,7 +264,7 @@ def weekend_posts(genre: str, entries: list[Entry], site: str, max_length: int) 
     return [*posts, compose(shown)]
 
 
-def weekend(
+def weekly(
     events: list[Entry],
     saved: State | None,
     today: date,
@@ -256,23 +272,24 @@ def weekend(
     save: Callable[[State], None],
     site: str,
     max_length: int = MAX_LENGTH["mastodon"],
+    period: str = "weekend",
 ) -> None:
-    """Thursday's posts: the concerts from Friday to Sunday, one per genre, followed by the fans of the style.
-    A band in two genres is in both; a band without genre in "Concerts this weekend". At most PER_HOUR posts a
-    run, a genre's thread never cut: the next run goes on, and the state remembers the genres done."""
-    friday = this_friday(today)
-    if not saved or saved["weekend"] != friday.isoformat():
-        saved = {"weekend": friday.isoformat(), "done": []}
+    """The week's or the weekend's posts: one per genre, followed by the fans of the style. A band in two genres
+    is in both; a band without genre in "Concerts this weekend". At most PER_HOUR posts a run, a genre's thread
+    never cut: the next run goes on, and the state remembers the genres done."""
+    first = period_days(today, period)[0].isoformat()
+    if not saved or saved.get("first") != first:
+        saved = {"first": first, "done": []}
     state = saved
     genres: dict[str, list[Entry]] = {}
-    for entry in weekend_concerts(events, today):
+    for entry in period_concerts(events, today, period):
         for genre in entry["band"].get("genres") or [""]:
             genres.setdefault(genre, []).append(entry)
     left = PER_HOUR
     for genre, entries in genres.items():
         if genre in state["done"]:
             continue
-        thread = weekend_posts(genre, entries, site, max_length)
+        thread = weekly_posts(genre, entries, site, max_length, period)
         # Wait for the next run when this thread does not fit in what is left of the hour, unless nothing was
         # posted yet: a thread longer than PER_HOUR must go out some time
         if len(thread) > left and left < PER_HOUR:
@@ -377,10 +394,10 @@ def read_env_file() -> None:
                 os.environ.setdefault(name.strip(), value.strip())
 
 
-def main(network: str, transport: httpx.BaseTransport | None = None, weekend_post: bool = False) -> None:
+def main(network: str, transport: httpx.BaseTransport | None = None, period: str = "") -> None:
     read_env_file()
     site = os.environ["BOT_SITE_URL"].rstrip("/")
-    state_file = ROOT / f"{network}_{'weekend' if weekend_post else 'bot'}.json"
+    state_file = ROOT / f"{network}_{'weekly' if period else 'bot'}.json"
     state = json.loads(state_file.read_text()) if state_file.exists() else None
     headers = {"User-Agent": f"OTR-{network}-bot/0.1 (+{site})"}
     poster, secret = POSTERS[network]
@@ -409,15 +426,15 @@ def main(network: str, transport: httpx.BaseTransport | None = None, weekend_pos
         post = poster(client) if sending else show
         if not sending:
             # Without a state yet, as if every date were new, to see the posts
-            state = state if weekend_post else state or {"concerts": {}, "posted": []}
+            state = state if period else state or {"concerts": {}, "posted": []}
             modified = ""
-        if weekend_post:
-            weekend(events, state, now.date(), post, save, site, max_length)
+        if period:
+            weekly(events, state, now.date(), post, save, site, max_length, period)
         else:
             run(events, state, now, post, save, modified, max_length)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["mastodon"], ["bluesky"], ["mastodon", "weekend"], ["bluesky", "weekend"]):
-        sys.exit("Usage: python integrations/bot.py mastodon|bluesky [weekend]")
-    main(sys.argv[1], weekend_post=sys.argv[2:] == ["weekend"])
+    if sys.argv[1:2] not in (["mastodon"], ["bluesky"]) or sys.argv[2:] not in ([], ["week"], ["weekend"]):
+        sys.exit("Usage: python integrations/bot.py mastodon|bluesky [week|weekend]")
+    main(sys.argv[1], period="".join(sys.argv[2:]))

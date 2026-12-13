@@ -325,7 +325,7 @@ def test_weekend_one_post_per_genre_friday_to_sunday():
         weekend_concert(7, "MADAM", "2026-11-07", []),
     ]
     bot = Fake()
-    site_bot.weekend(events, None, THURSDAY, bot.post, bot.save, "https://dates.example")
+    site_bot.weekly(events, None, THURSDAY, bot.post, bot.save, "https://dates.example")
     metal, other, rock = [text for text, _ in bot.posts]
     assert metal == (
         "Metal this weekend\n\nFri 6 Nov – Encounters at UNFEST, Orléans\n"
@@ -336,7 +336,7 @@ def test_weekend_one_post_per_genre_friday_to_sunday():
     assert other.endswith("\n\n#concert #Orleans")  # no genre, no genre hashtag
     assert rock.startswith("Rock this weekend\n\nSun 8 Nov, 19:00 – Feat the Sun")
     # Run again, the same weekend: nothing posted twice
-    site_bot.weekend(events, bot.state, THURSDAY, bot.post, bot.save, "https://dates.example")
+    site_bot.weekly(events, bot.state, THURSDAY, bot.post, bot.save, "https://dates.example")
     assert len(bot.posts) == 3
 
 
@@ -344,16 +344,33 @@ def test_weekend_too_long_a_thread_and_the_rest_at_the_next_run():
     metal = [weekend_concert(n, "Encounters", "2026-11-07", ["Metal"]) for n in range(1, 21)]
     rock = [weekend_concert(n, "Feat the Sun", "2026-11-07", ["Rock"]) for n in range(21, 23)]
     bot = Fake()
-    site_bot.weekend([*metal, *rock], None, THURSDAY, bot.post, bot.save, "https://dates.example", 300)
+    site_bot.weekly([*metal, *rock], None, THURSDAY, bot.post, bot.save, "https://dates.example", 300)
     assert all(len(text) <= 300 for text, _ in bot.posts)
     # Metal's thread replies to its first post; Rock waits, the hour's posts are used
     assert [reply_to for _, reply_to in bot.posts] == [None, "post-1", "post-1", "post-1", "post-1"]
     assert sum(text.count("Encounters") for text, _ in bot.posts) == 20
-    site_bot.weekend([*metal, *rock], bot.state, THURSDAY, bot.post, bot.save, "https://dates.example", 300)
+    site_bot.weekly([*metal, *rock], bot.state, THURSDAY, bot.post, bot.save, "https://dates.example", 300)
     assert bot.posts[5][0].startswith("Rock this weekend") and len(bot.posts) == 6
     # Next week starts over
-    site_bot.weekend([], bot.state, date(2026, 11, 12), bot.post, bot.save, "https://dates.example", 300)
-    assert bot.state == {"weekend": "2026-11-13", "done": []}
+    site_bot.weekly([], bot.state, date(2026, 11, 12), bot.post, bot.save, "https://dates.example", 300)
+    assert bot.state == {"first": "2026-11-13", "done": []}
+
+
+def test_next_week_on_saturday_monday_to_sunday():
+    events = [
+        weekend_concert(1, "Encounters", "2026-11-08", ["Metal"]),  # Sunday: this weekend, already announced
+        weekend_concert(2, "Splenius", "2026-11-09T20:00:00+01:00", ["Metal"]),  # Monday
+        weekend_concert(3, "Feat the Sun", "2026-11-12", ["Metal"]),  # Thursday, which the weekend leaves out
+        weekend_concert(4, "MADAM", "2026-11-15", ["Metal"]),  # Sunday
+        weekend_concert(5, "Arhsia", "2026-11-16", ["Metal"]),  # the Monday after
+    ]
+    bot = Fake()
+    saturday = date(2026, 11, 7)
+    site_bot.weekly(events, None, saturday, bot.post, bot.save, "https://dates.example", period="week")
+    [(text, _)] = bot.posts
+    assert text.startswith("Metal next week\n\nMon 9 Nov, 20:00 – Splenius at")
+    assert "Feat the Sun" in text and "MADAM" in text and "Encounters" not in text and "Arhsia" not in text
+    assert bot.state == {"first": "2026-11-09", "done": ["Metal"]}
 
 
 def test_main_weekend_has_its_own_state(monkeypatch, tmp_path):
@@ -371,9 +388,9 @@ def test_main_weekend_has_its_own_state(monkeypatch, tmp_path):
         sent.append(parse_qs(request.content.decode())["status"][0])
         return httpx.Response(200, json={"id": "110"})
 
-    site_bot.main("mastodon", httpx.MockTransport(handler), weekend_post=True)
+    site_bot.main("mastodon", httpx.MockTransport(handler), period="weekend")
     assert sent[0].startswith("Metal this weekend")
-    assert json.loads((tmp_path / "mastodon_weekend.json").read_text()) == {"weekend": "2026-11-06", "done": ["Metal"]}
+    assert json.loads((tmp_path / "mastodon_weekly.json").read_text()) == {"first": "2026-11-06", "done": ["Metal"]}
 
 
 def test_one_off_venue_called_by_its_city_is_not_named_twice():

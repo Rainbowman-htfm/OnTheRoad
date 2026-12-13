@@ -33,12 +33,12 @@ EVENTS = [
 
 
 def test_same_concerts_as_the_bots_weekend_posts():
-    entries = bot.weekend_concerts(EVENTS, THURSDAY)
+    entries = bot.period_concerts(EVENTS, THURSDAY, "weekend")
     assert [entry["band"]["name"] for entry in entries] == ["DVM Spero", "Damantra", "Encounters"]
 
 
 def test_caption_by_day_with_details_mentions_and_hashtags():
-    text = instagram.caption(bot.weekend_concerts(EVENTS, THURSDAY))
+    text = instagram.caption(bot.period_concerts(EVENTS, THURSDAY, "weekend"))
     assert text.startswith("Ce week-end, les concerts des groupes suivis par On the Road\n\nVendredi 11 décembre")
     assert "Vendredi 11 décembre\n• DVM Spero (@dvmspero) — Supersonic, Paris, 20h30" in text
     assert "Samedi 12 décembre\n• Damantra — Supersonic, Paris, gratuit" in text  # no time announced
@@ -58,6 +58,15 @@ def test_long_caption_cut_and_hashtags_capped():
     text = instagram.caption(many)
     assert len(text) <= instagram.MAX_CAPTION and "Et d'autres concerts sur le site." in text
     assert len(text.splitlines()[-1].split()) == instagram.MAX_HASHTAGS
+
+
+def test_at_most_20_accounts_mentioned():
+    week = [
+        concert("2026-12-11T20:00:00+01:00", f"Band {n}", performer={"url": f"https://www.instagram.com/band{n}/"})
+        for n in range(25)
+    ]
+    text = instagram.caption(week)
+    assert "Band 19 (@band19), Band 20, Band 21" in text  # the next ones by name only
 
 
 def test_instagram_handle_from_the_bands_links():
@@ -93,7 +102,7 @@ def test_a_card_per_day_and_another_when_a_day_does_not_fit():
 
 def test_files_written_and_last_weeks_removed(tmp_path):
     (tmp_path / "3.jpg").write_text("last week")
-    written = instagram.write(bot.weekend_concerts(EVENTS, THURSDAY), tmp_path)
+    written = instagram.write(bot.period_concerts(EVENTS, THURSDAY, "weekend"), THURSDAY, folder=tmp_path)
     assert sorted(path.name for path in written) == [
         "1.jpg",
         "2.jpg",
@@ -117,7 +126,7 @@ def test_files_written_and_last_weeks_removed(tmp_path):
             "Image 2 sur 4. Concerts du week-end, vendredi 11 décembre : DVM Spero, Supersonic, Paris, 20h30."
         )
     )
-    assert instagram.write([], tmp_path) == [] and not list(tmp_path.iterdir())
+    assert instagram.write([], THURSDAY, folder=tmp_path) == [] and not list(tmp_path.iterdir())
 
 
 def test_main_reads_the_sites_events(monkeypatch, tmp_path):
@@ -134,9 +143,34 @@ def test_main_reads_the_sites_events(monkeypatch, tmp_path):
     assert seen == ["https://otr.example/events.json"] and len(written) == 7
 
 
-def test_weekend_dates_on_the_cover():
-    assert instagram.weekend_dates([concert("2026-12-12")]) == "Du vendredi 11 au dimanche 13 décembre"
-    assert instagram.weekend_dates([concert("2026-01-31")]) == "Du vendredi 30 janvier au dimanche 1er février"
+def test_period_dates_on_the_cover():
+    assert instagram.period_dates(bot.period_days(THURSDAY, "weekend")) == "Du vendredi 11 au dimanche 13 décembre"
+    january = bot.period_days(date(2026, 1, 29), "weekend")
+    assert instagram.period_dates(january) == "Du vendredi 30 janvier au dimanche 1er février"
+    saturday = date(2026, 12, 12)
+    assert instagram.period_dates(bot.period_days(saturday, "week")) == "Du lundi 14 au dimanche 20 décembre"
+
+
+def test_next_week_on_saturday(monkeypatch, tmp_path):
+    monkeypatch.setattr(instagram, "OUT", tmp_path)
+    monkeypatch.setattr(instagram, "read_env_file", lambda: None)
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=EVENTS))
+    written = instagram.main(transport, date(2026, 12, 12), "week")
+    assert len(written) == 5  # the cover, one card, and the three texts
+    assert (
+        (tmp_path / "legende.txt")
+        .read_text()
+        .startswith(
+            "La semaine prochaine, les concerts des groupes suivis par On the Road\n\nVendredi 18 décembre\n• Next week"
+        )
+    )
+    assert (
+        (tmp_path / "alt.txt")
+        .read_text()
+        .startswith(
+            "Image 1 sur 2. La semaine prochaine, du lundi 14 au dimanche 20 décembre : 1 concert des groupes suivis"
+        )
+    )
 
 
 def test_bands_at_the_same_place_on_the_same_day_together():
