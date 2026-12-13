@@ -60,12 +60,13 @@ over an instance. `integrations/bot.py` is one: Mastodon and Bluesky accounts an
 per band, and replying when a date is cancelled or moved. It only reads `/events.json`, so it can follow any
 instance. Run it every 15 minutes for each network (`python integrations/bot.py mastodon`, then `bluesky`); its
 settings are at the top of the file, and without a token or app password it only prints what it would post. With
-`weekend` after the network, run on Thursdays hourly from 18:00 to 21:00, it posts the weekend's concerts, one
-post per genre.
+`week` after the network, run on Saturdays at 18:00, 19:00, 20:00 and 21:00, it posts next week's concerts, one
+post per genre; with `weekend`, on Thursdays at the same hours, the weekend's.
 
-`integrations/instagram.py` prepares the same weekend for Instagram, in French, to post by hand: cards to post as
+`integrations/instagram.py` prepares the same posts for Instagram, in French, to post by hand: cards to post as
 a carousel, the caption, each card's alternative text and the accounts to tag, in an `instagram/` folder. Run it
-on a computer with the development dependencies (it needs Pillow): `python -m integrations.instagram`.
+on a computer with the development dependencies (it needs Pillow): `python -m integrations.instagram week` on
+Saturdays, without `week` on Thursdays.
 
 ## Development
 
