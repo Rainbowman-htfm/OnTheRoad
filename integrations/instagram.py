@@ -6,7 +6,8 @@ Run it on any computer, on Saturday for next week:  python -m integrations.insta
                         on Thursday for the weekend:  python -m integrations.instagram
 The files land in the instagram/ folder next to manage.py, emptied at each run: 1.jpg, 2.jpg… (one card per
 day, more when a day does not fit), legende.txt, alt.txt (to paste in "Accessibility" of each card) and
-identifier.txt. Needs Pillow (pip install -e ".[dev]"). BOT_SITE_URL, from the environment or the .env file, is
+identifier.txt. A new account may not publish a caption mentioning accounts: legende-sans-mentions.txt then, and
+legende.txt pasted when editing the post, which Instagram accepts. Needs Pillow (pip install -e ".[dev]"). BOT_SITE_URL, from the environment or the .env file, is
 the site to read; the demo site by default.
 """
 
@@ -232,17 +233,18 @@ def alt_text(card: Card, number: int, total: int, period: str) -> str:
     return f"Image {number} sur {total}. Concerts {WORDS[period][2]}, {title.lower()} : {concerts}."
 
 
-def caption(entries: list[Entry], period: str = "weekend") -> str:
+def caption(entries: list[Entry], period: str = "weekend", mentions: bool = True) -> str:
     """The post's text: the concerts by day, the bands' accounts mentioned, then up to MAX_HASHTAGS hashtags."""
     # The first MAX_MENTIONS accounts: Instagram refuses a caption mentioning more
     handles = [found for found in dict.fromkeys(instagram_handle(entry) for entry in entries) if found]
-    mentioned = frozenset(handles[:MAX_MENTIONS])
+    mentioned = frozenset(handles[:MAX_MENTIONS] if mentions else [])
     days: dict[str, list[str]] = {}
     for group in groups(entries):
         days.setdefault(day_of(group), []).append(f"• {concert_text(group, mentioned)}")
     genres = [genre for entry in entries for genre in entry["band"].get("genres", [])]
     cities = [entry["event"]["location"]["address"]["addressLocality"] for entry in entries]
-    tags = [tag for tag in dict.fromkeys(["#concert", *(hashtag(name) for name in [*genres, *cities])]) if tag]
+    # The genres, then the cities: no "#concert", lost among millions of posts, so one more city fits
+    tags = [tag for tag in dict.fromkeys(hashtag(name) for name in [*genres, *cities]) if tag]
     # The tickets are sold by the venues or the bands: the site links to them, it sells nothing
     end = [
         "Billets et infos : lien en bio.",
@@ -294,6 +296,7 @@ def write(entries: list[Entry], today: date, period: str = "weekend", folder: Pa
     alt = "\n\n".join([cover, *(alt_text(card, n, total, period) for n, card in enumerate(found, 2))])
     for name, text in [
         ("legende.txt", caption(entries, period)),
+        ("legende-sans-mentions.txt", caption(entries, period, mentions=False)),
         ("alt.txt", alt),
         ("identifier.txt", tags_to_add(entries)),
     ]:

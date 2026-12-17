@@ -43,7 +43,7 @@ def test_caption_by_day_with_details_mentions_and_hashtags():
     assert "Vendredi 11 décembre\n• DVM Spero @dvmspero — Supersonic, Paris, 20h30" in text
     assert "Samedi 12 décembre\n• Damantra — Supersonic, Paris, gratuit" in text  # no time announced
     assert "• Encounters — Supersonic, Paris, 19h, complet" in text
-    assert text.endswith("lien en bio.\n\n#concert #Metal #Paris")
+    assert text.endswith("lien en bio.\n\n#Metal #Paris")
 
 
 def test_long_caption_cut_and_hashtags_capped():
@@ -110,8 +110,10 @@ def test_files_written_and_last_weeks_removed(tmp_path):
         "4.jpg",
         "alt.txt",
         "identifier.txt",
+        "legende-sans-mentions.txt",
         "legende.txt",
     ]
+    assert "• DVM Spero — Supersonic" in (tmp_path / "legende-sans-mentions.txt").read_text()
     assert Image.open(tmp_path / "1.jpg").size == (1080, 1350)
     assert (tmp_path / "identifier.txt").read_text() == (
         "@dvmspero\nDamantra : pas de compte Instagram dans ses liens\n"
@@ -140,7 +142,7 @@ def test_main_reads_the_sites_events(monkeypatch, tmp_path):
         return httpx.Response(200, json=EVENTS)
 
     written = instagram.main(httpx.MockTransport(answer), THURSDAY)
-    assert seen == ["https://otr.example/events.json"] and len(written) == 7
+    assert seen == ["https://otr.example/events.json"] and len(written) == 8
 
 
 def test_period_dates_on_the_cover():
@@ -156,7 +158,7 @@ def test_next_week_on_saturday(monkeypatch, tmp_path):
     monkeypatch.setattr(instagram, "read_env_file", lambda: None)
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json=EVENTS))
     written = instagram.main(transport, date(2026, 12, 12), "week")
-    assert len(written) == 5  # the cover, one card, and the three texts
+    assert len(written) == 6  # the cover, one card, and the four texts
     assert (
         (tmp_path / "legende.txt")
         .read_text()
