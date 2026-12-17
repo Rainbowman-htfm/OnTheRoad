@@ -40,7 +40,7 @@ def test_same_concerts_as_the_bots_weekend_posts():
 def test_caption_by_day_with_details_mentions_and_hashtags():
     text = instagram.caption(bot.period_concerts(EVENTS, THURSDAY, "weekend"))
     assert text.startswith("Ce week-end, les concerts des groupes suivis par On the Road\n\nVendredi 11 décembre")
-    assert "Vendredi 11 décembre\n• DVM Spero (@dvmspero) — Supersonic, Paris, 20h30" in text
+    assert "Vendredi 11 décembre\n• DVM Spero @dvmspero — Supersonic, Paris, 20h30" in text
     assert "Samedi 12 décembre\n• Damantra — Supersonic, Paris, gratuit" in text  # no time announced
     assert "• Encounters — Supersonic, Paris, 19h, complet" in text
     assert text.endswith("lien en bio.\n\n#concert #Metal #Paris")
@@ -66,7 +66,7 @@ def test_at_most_20_accounts_mentioned():
         for n in range(25)
     ]
     text = instagram.caption(week)
-    assert "Band 19 (@band19), Band 20, Band 21" in text  # the next ones by name only
+    assert "Band 19 @band19, Band 20, Band 21" in text  # the next ones by name only
 
 
 def test_instagram_handle_from_the_bands_links():
@@ -188,5 +188,5 @@ def test_bands_at_the_same_place_on_the_same_day_together():
     assert instagram.blocks(found[0][1][0])[0][0] == "DAMANTRA · ENCOUNTERS"
     text = instagram.caption(entries)
     assert "• Damantra, Encounters — Hellfest, Clisson, gratuit\n" in text  # times differ: none shown
-    assert "• DVM Spero (@dvmspero) — Supersonic, Paris, 20h30" in text
+    assert "• DVM Spero @dvmspero — Supersonic, Paris, 20h30" in text
     assert instagram.count(entries) == "2 concerts"
