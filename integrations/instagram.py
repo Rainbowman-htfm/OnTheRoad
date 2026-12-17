@@ -217,11 +217,12 @@ def count(entries: list[Entry]) -> str:
 
 
 def concert_text(group: Group, mentioned: frozenset[str] = frozenset()) -> str:
-    """ "DVM Spero (@dvmspero), Encounters — Supersonic, Paris, 20h30, complet"."""
+    """ "DVM Spero @dvmspero, Encounters — Supersonic, Paris, 20h30, complet". No parentheses around the account:
+    Instagram refuses a pasted caption with "(@"."""
     names = []
     for entry in group:
         handle = instagram_handle(entry) if instagram_handle(entry) in mentioned else ""
-        names.append(entry["band"]["name"] + (f" (@{handle})" if handle else ""))
+        names.append(entry["band"]["name"] + (f" @{handle}" if handle else ""))
     return ", ".join([f"{', '.join(names)} — {place(group[0])}", *shared_details(group)])
 
 
