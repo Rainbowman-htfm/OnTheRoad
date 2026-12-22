@@ -1,6 +1,7 @@
 """Find venues on OpenStreetMap through Nominatim, by name or by address. Data under ODbL:
 "© OpenStreetMap contributors"; read only, one search per click (Nominatim's rules forbid search-as-you-type)."""
 
+import re
 from contextlib import nullcontext
 from typing import Any, TypedDict
 
@@ -10,6 +11,11 @@ from .musicbrainz import RETRY_STATUSES, get_json, user_agent
 
 # Not venues: towns, roads, rivers, borders, land use…
 EXCLUDED = {"natural", "place", "highway", "waterway", "boundary", "landuse"}
+# …except the small places without streets (a "lieu-dit"), where a festival can be held in a field
+LOCALITY_TYPES = {"locality", "isolated_dwelling", "hamlet", "farm"}
+LOCALITY_LABEL = "locality, one-off venue"
+# The map has "La Presle", and finds nothing with "Lieu-dit" before it. Only before a name: "Le Lieu-Dit" is a venue
+LIEU_DIT = re.compile(r"^(\d+\s+)?lieux?[- ]?dits?[\s:,]+(?=\w)", re.IGNORECASE)
 
 
 class OpenStreetMapError(Exception):
@@ -74,6 +80,7 @@ def _venue_fields(result: dict[str, Any]) -> VenueFields:
 
 
 def search_places(name: str, city: str, client: httpx.Client | None = None) -> list[VenueFields]:
+    name = LIEU_DIT.sub(r"\1", name)
     params = {
         "q": ", ".join(part for part in (name, city) if part),
         "addressdetails": 1,  # street, postcode and town as separate fields
@@ -81,16 +88,31 @@ def search_places(name: str, city: str, client: httpx.Client | None = None) -> l
         "limit": 10,
     }
     results = _search(params, client)
-    return [_venue_fields(result) for result in results if is_venue(result)]
+    return [
+        _venue_fields(result) if is_venue(result) else _locality_fields(result)
+        for result in results
+        if is_venue(result) or is_locality(result)
+    ]
 
 
 def is_venue(result: dict[str, Any]) -> bool:
     return bool(result.get("name")) and result.get("category") not in EXCLUDED
 
 
+def is_locality(result: dict[str, Any]) -> bool:
+    return bool(result.get("name")) and result.get("category") == "place" and result.get("type") in LOCALITY_TYPES
+
+
+def _locality_fields(result: dict[str, Any]) -> VenueFields:
+    """The locality is the address of a one-off venue, not the venue: no name or OpenStreetMap ID, like a town."""
+    fields = _venue_fields(result)
+    return {**fields, "osm_id": "", "name": "", "type": LOCALITY_LABEL, "address": result["name"], "website": ""}
+
+
 def search_address(address: str, postal_code: str, city: str, client: httpx.Client | None = None) -> list[VenueFields]:
     """Venues at this address, and the address itself: a venue missing from OpenStreetMap still gets its
-    coordinates, since its street is usually there. A structured search (street, city) rather than free text."""
+    coordinates, since its street is usually there. A structured search (street, city) rather than free text;
+    if the street is unknown, a second search by name: "Lieu-dit La Presle" is a locality, not a street."""
     params = {
         "street": address,
         "postalcode": postal_code,
@@ -100,6 +122,8 @@ def search_address(address: str, postal_code: str, city: str, client: httpx.Clie
         "limit": 5,
     }
     results = _search({key: value for key, value in params.items() if value}, client)
+    if address and not results:
+        return search_places(address, city or postal_code, client)
     venues = [_venue_fields(result) for result in results if is_venue(result)]
     # The address alone, once: a building is not the venue, so no name, website or OpenStreetMap ID. Its postal
     # code is often missing from the map, and Nominatim then guesses it from the nearby postal areas, wrongly near

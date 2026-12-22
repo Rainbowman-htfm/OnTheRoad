@@ -211,3 +211,27 @@ def test_city_alone_gives_a_one_off_venue_at_the_town_centre(admin_client, netwo
     assert "osm_id" not in initial and "name" not in initial  # the town is not the venue
     form = admin_client.get(use_url).content.decode()
     assert re.search(r'<input type="checkbox" name="one_off"[^>]*checked', form)
+
+
+@pytest.mark.parametrize(
+    ("query", "answers", "name"),
+    [
+        ({"address": "Lieu-dit La Presle"}, 2, None),
+        ({"name": "La Presle"}, 1, None),  # the locality's name is not the venue's
+        ({"name": "Lieu-dit La Presle"}, 1, None),
+        ({"name": "Presle"}, 1, ["Presle"]),  # another name: kept, the person decides
+        ({"name": "Le Grand Pré", "address": "La Presle"}, 3, ["Le Grand Pré"]),
+    ],
+)
+def test_locality_gives_a_one_off_venue(admin_client, network, query, answers, name):
+    la_presle = json.loads((FIXTURES / "nominatim_search_la_presle.json").read_text())
+    network([{"places": []}], [[]] * (answers - 1) + [la_presle])
+    page = admin_client.get(
+        "/admin/concerts/venue/search/", {**query, "city": "Saint-Georges-sur-Arnon"}
+    ).content.decode()
+    assert page.count("locality, one-off venue") == 1
+    use_url = page.split('class="button" href="')[1].split('"')[0].replace("&amp;", "&")
+    initial = parse_qs(urlparse(use_url).query)
+    assert initial["address"] == ["La Presle"] and initial["one_off"] == ["1"]
+    assert initial["latitude"] == ["47.004920"] and initial.get("name") == name
+    assert "osm_id" not in initial  # several festivals can use the same locality

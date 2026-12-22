@@ -330,7 +330,8 @@ class VenueAdmin(admin.ModelAdmin):
 
     def find_venue(self, request: HttpRequest) -> HttpResponse:
         """Search MusicBrainz and OpenStreetMap by name, and OpenStreetMap by address, in one list; nothing is
-        saved here. A city alone gives its centre, for a one-off venue: a festival in a field or a town centre."""
+        saved here. A locality ("lieu-dit"), or a city alone (its centre), gives a one-off venue: a festival in a field or a
+        town centre."""
         if not self.has_add_permission(request):
             raise PermissionDenied
         name, address, postal_code, city = (
@@ -357,8 +358,7 @@ class VenueAdmin(admin.ModelAdmin):
                 messages.warning(request, str(error))
             else:
                 # A venue found by both its name and its address is listed once
-                seen = {result["osm_id"] for result in found_openstreetmap}
-                found_openstreetmap += [result for result in at_address if result["osm_id"] not in seen]
+                found_openstreetmap += [result for result in at_address if result not in found_openstreetmap]
         results = venue_search.merge(found_musicbrainz, found_openstreetmap)
         mbids = [result["musicbrainz_id"] for result in results if result.get("musicbrainz_id")]
         osm_ids = [result["osm_id"] for result in results if result.get("osm_id")]
@@ -378,8 +378,16 @@ class VenueAdmin(admin.ModelAdmin):
                     ("OpenStreetMap", f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=19/{lat}/{lon}")
                 )
             fields = {key: value for key, value in result.items() if key != "type" and value}
-            if not result["name"] and name:  # the address alone: the venue's name is the one searched for
+            locality = result.get("type") == openstreetmap.LOCALITY_LABEL
+            # The address alone: the venue's name is the one searched for, unless that was the locality's
+            # ("La Presle", "Lieu-dit La Presle")
+            searched_locality = locality and venue_search.normalize(name).endswith(
+                venue_search.normalize(result["address"])
+            )
+            if not result["name"] and name and not searched_locality:
                 fields["name"] = name
+            if locality:
+                fields["one_off"] = "1"
             if town_only and not result.get("osm_id"):
                 # The town's centre, without the town's OpenStreetMap ID: several events can use the same town,
                 # and a one-off venue is never offered as "already added"
