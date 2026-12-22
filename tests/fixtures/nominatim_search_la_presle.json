@@ -1,0 +1,37 @@
+[
+  {
+    "place_id": 94654047,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "node",
+    "osm_id": 13307019430,
+    "lat": "47.0049197",
+    "lon": "2.0982787",
+    "category": "place",
+    "type": "locality",
+    "place_rank": 25,
+    "importance": 0.06672582970931563,
+    "addresstype": "locality",
+    "name": "La Presle",
+    "display_name": "La Presle, Saint-Georges-sur-Arnon, Issoudun, Indre, Centre-Val de Loire, France métropolitaine, 36100, France",
+    "address": {
+      "locality": "La Presle",
+      "village": "Saint-Georges-sur-Arnon",
+      "municipality": "Issoudun",
+      "county": "Indre",
+      "ISO3166-2-lvl6": "FR-36",
+      "state": "Centre-Val de Loire",
+      "ISO3166-2-lvl4": "FR-CVL",
+      "region": "France métropolitaine",
+      "postcode": "36100",
+      "country": "France",
+      "country_code": "fr"
+    },
+    "extratags": null,
+    "boundingbox": [
+      "46.9949197",
+      "47.0149197",
+      "2.0882787",
+      "2.1082787"
+    ]
+  }
+]

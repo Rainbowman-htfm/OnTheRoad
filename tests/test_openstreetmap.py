@@ -85,3 +85,40 @@ def test_address_alone_gives_coordinates_once():
     [plain] = openstreetmap.search_address("12 rue Boyer", "", "Paris", client=client)
     assert plain["postal_code"] == ""
     assert (plain["latitude"], plain["longitude"]) == ("48.867604", "2.392682")
+
+
+LA_PRESLE = json.loads((FIXTURES / "nominatim_search_la_presle.json").read_text())
+
+
+def test_locality_is_the_address_of_a_one_off_venue():
+    requests: list[httpx.Request] = []
+    # No such street: searched again by name, without "Lieu-dit"
+    client = osm_client([], LA_PRESLE, requests=requests)
+    [result] = openstreetmap.search_address("Lieu-dit La Presle", "36100", "Saint-Georges-sur-Arnon", client)
+    assert parse_qs(requests[1].url.query.decode())["q"] == ["La Presle, Saint-Georges-sur-Arnon"]
+    assert result["type"] == openstreetmap.LOCALITY_LABEL
+    assert (result["name"], result["osm_id"], result["address"]) == ("", "", "La Presle")
+    assert (result["postal_code"], result["city"]) == ("36100", "Saint-Georges-sur-Arnon")
+    assert (result["latitude"], result["longitude"]) == ("47.004920", "2.098279")
+
+
+@pytest.mark.parametrize(
+    ("typed", "searched"),
+    [
+        ("Lieu-dit La Presle", "La Presle"),
+        ("lieu dit : La Presle", "La Presle"),
+        ("5 lieu-dit La Presle", "5 La Presle"),
+        ("Le Lieu-Dit", "Le Lieu-Dit"),
+        ("Lieu-dit", "Lieu-dit"),
+    ],
+)
+def test_lieu_dit_is_left_out_of_the_search_only_before_a_name(typed, searched):
+    requests: list[httpx.Request] = []
+    openstreetmap.search_places(typed, "", osm_client([], requests=requests))
+    assert parse_qs(requests[0].url.query.decode())["q"] == [searched]
+
+
+def test_locality_searched_with_the_postal_code_when_there_is_no_city():
+    requests: list[httpx.Request] = []
+    openstreetmap.search_address("La Presle", "36100", "", osm_client([], LA_PRESLE, requests=requests))
+    assert parse_qs(requests[1].url.query.decode())["q"] == ["La Presle, 36100"]
