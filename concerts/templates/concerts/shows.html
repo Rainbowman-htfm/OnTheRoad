@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All upcoming shows – On the Road</title>
+<meta name="description" content="Every upcoming show of the independent bands on On the Road, by date, genre and city">
+<meta property="og:title" content="All upcoming shows">
+<meta property="og:description" content="Every upcoming show of the independent bands on On the Road, by date, genre and city">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ url }}">
+<meta property="og:site_name" content="On the Road">
+{% include "concerts/_style.html" %}
+<style>
+body { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+h1 { margin: 0; }
+h2 { margin: 1.5rem 0 .3rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin: 1rem 0; }
+.filters p { flex-basis: 100%; margin: 0; }
+.unclaimed { font-size: .9em; opacity: .8; }
+</style>
+</head>
+<body>
+<h1>All upcoming shows</h1>
+{% if unclaimed %}<p class="unclaimed">Dates of bands that don't manage their own page are listed by On the Road, from the bands' public announcements.</p>{% endif %}
+{% if periods %}
+{# Shown by the script: without JavaScript, the whole list and no filters #}
+<form class="filters" id="filters" aria-label="Filter the shows" autocomplete="off" hidden>
+  {% if genres %}<label>Genre <select class="field" id="genre"><option value="">All</option>{% for genre in genres %}<option value="{{ genre.slug }}">{{ genre.name }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="near" id="near" type="button" hidden><span aria-hidden="true">📍</span> Near me</button>
+  {% include "concerts/_city_field.html" %}
+  <label id="radius-field" hidden>Within <select class="field" id="radius"><option value="25">25 km</option><option value="50" selected>50 km</option><option value="100">100 km</option><option value="200">200 km</option></select></label>
+  <button class="near" id="clear" type="button" hidden>Clear filters</button>
+  <p id="near-message" aria-live="polite"></p>
+  <p><strong id="count" aria-live="polite"></strong> <button class="near" id="wider" type="button" hidden></button></p>
+</form>
+{% for name, shows in periods %}
+<section>
+<h2>{{ name }}</h2>
+{% include "concerts/_concert_list.html" with concerts=shows show_band=True root="../" %}
+</section>
+{% endfor %}
+{% else %}
+<p>No upcoming shows.</p>
+{% endif %}
+{% include "concerts/_osm_credit.html" %}
+{% include "concerts/_follow.html" with small=True %}
+<p class="credit"><a href="../data.html">Your data</a> · <a href="../">On the Road</a></p>
+{% if periods %}
+{% include "concerts/_place.html" %}
+<script>
+// Filters, all in the browser. Genre, city and radius go in the address, to share a link; never the visitor's location
+(function () {
+  function get(id) { return document.getElementById(id); }
+  var genre = get("genre") || {value: ""}, radius = get("radius"), wider = get("wider"), clear = get("clear");
+  var rows = Array.from(document.querySelectorAll(".concert")), here = null;
+  function nextRadius() { return radius.options[radius.selectedIndex + 1]; }
+  function show() {
+    var shown = 0, params = new URLSearchParams();
+    rows.forEach(function (row) {
+      var km = otrKm(here, row);
+      row.querySelector(".km").textContent = km < Infinity ? Math.round(km) + " km" : "";
+      row.hidden = !!(genre.value && row.dataset.genres.split(" ").indexOf(genre.value) < 0 || here && km > +radius.value);
+      if (!row.hidden) shown++;
+    });
+    document.querySelectorAll("section").forEach(function (section) {
+      section.hidden = !section.querySelector(".concert:not([hidden])");
+    });
+    get("radius-field").hidden = !here;
+    clear.hidden = !(genre.value || here);
+    wider.hidden = shown > 0 || !here || !nextRadius();
+    if (!wider.hidden) wider.textContent = "Search within " + nextRadius().text;
+    get("count").textContent = shown || !here
+      ? shown + (shown === 1 ? " show" : " shows") + (here ? " within " + radius.value + " km of " + (here.name || "you") : "")
+      : "No shows within " + radius.value + " km." + (wider.hidden ? "" : " Try a wider radius.");
+    if (genre.value) params.set("genre", genre.value);
+    if (here && here.name) { params.set("city", otrSlug(here.name)); params.set("radius", radius.value); }
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : ""));
+  }
+  function pick(select, value) {  // only a value the list has
+    if (Array.from(select.options || []).some(function (option) { return option.value === value; })) select.value = value;
+  }
+  var asked = new URLSearchParams(location.search);
+  pick(genre, asked.get("genre"));
+  pick(radius, asked.get("radius"));
+  get("filters").hidden = false;
+  var chooseCity = otrPlace(rows, function (place) { here = place; show(); });
+  chooseCity(asked.get("city") || "");
+  genre.onchange = radius.onchange = show;
+  get("filters").onsubmit = function (event) { event.preventDefault(); };
+  // The button clicked disappears: the keyboard's place moves to a field rather than back to the top of the page
+  wider.onclick = function () { radius.selectedIndex++; show(); radius.focus(); };
+  clear.onclick = function () { genre.value = ""; radius.value = "50"; chooseCity(""); (get("genre") || get("city")).focus(); };
+})();
+</script>
+{% endif %}
+</body>
+</html>

@@ -28,7 +28,7 @@ footer { opacity: .7; }
 {# A div, not in the muted line: a <p> cannot hold the menu, and the line's transparency would show through it #}
 <div>{% include "concerts/_calendar_menu.html" %} · <a href="concerts.xml">RSS</a></div>
 {% if concerts %}
-<p><button class="near" id="near" type="button" hidden><span aria-hidden="true">📍</span> Near me</button> <span id="near-message" class="muted" aria-live="polite"></span></p>
+<p><button class="near" id="near" type="button" hidden><span aria-hidden="true">📍</span> Near me</button> {% include "concerts/_city_field.html" with hide=True %} <span id="near-message" class="muted" aria-live="polite"></span></p>
 {% include "concerts/_concert_list.html" %}
 {% else %}
 <p>No upcoming concerts.</p>

@@ -19,7 +19,7 @@ h1 { margin: 0; }
 {% if unclaimed %}<p class="unclaimed">Dates of bands that don't manage their own page are listed by On the Road, from the bands' public announcements.</p>{% endif %}
 <div>{% include "concerts/_calendar_menu.html" %} · <a href="concerts.xml">RSS</a></div>
 {% if concerts %}
-{% include "concerts/_concert_list.html" with show_band=True %}
+{% include "concerts/_concert_list.html" with show_band=True root="../../" %}
 {% else %}
 <p>No upcoming concerts.</p>
 {% endif %}
