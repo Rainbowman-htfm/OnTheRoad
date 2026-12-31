@@ -1,11 +1,13 @@
 """Static public files for each band, written to settings.PUBLIC_DIR/<slug>/:
-page, widget, iCal and RSS feeds, and the MusicEvent data as JSON; and each genre's, in genre/<slug>/."""
+page, widget, iCal and RSS feeds, and the MusicEvent data as JSON; each genre's, in genre/<slug>/; and the site's own
+pages: the home page, every show in shows/."""
 
 import json
 import re
 import shutil
 import zlib
 from datetime import datetime, time, timedelta
+from itertools import groupby
 from typing import Any
 from urllib.parse import quote, urlencode, urlparse
 
@@ -576,10 +578,81 @@ def build_genres() -> None:
             shutil.rmtree(folder)
 
 
+def site_shows() -> list[Concert]:
+    """Every upcoming concert but the cancelled ones, soonest first. A night two of the site's bands play together is
+    entered by each: when both name the other, only the entry saying the most is kept, and links to the other band."""
+    concerts = (
+        Concert.objects.filter(starts_at__gte=start_of_today())
+        .exclude(status=Concert.Status.CANCELLED)
+        .select_related("band", "venue", "event")
+        .prefetch_related(OTHER_BANDS, "band__genres")
+    )
+
+    def says_less(concert: Concert) -> tuple[bool, bool, bool, datetime, int]:
+        """Sorts first a sold out show, then one with its time, then one with its link."""
+        sold_out = concert.status == Concert.Status.SOLD_OUT
+        return not sold_out, concert.time_tba, not concert.ticket_url, concert.starts_at, concert.pk
+
+    def names(show: Concert, other: Concert) -> bool:
+        return other.band_id in [act.band_id for act in show.other_bands.all()]
+
+    shows: list[Concert] = []
+    nights: dict[tuple[Any, int], list[Concert]] = {}  # the shows kept, by day and venue
+    for concert in sorted(concerts, key=says_less):
+        genres = [genre.slug for genre in concert.band.genres.all()]
+        night = nights.setdefault((timezone.localdate(concert.starts_at), concert.venue_id), [])
+        same = next((show for show in night if names(show, concert) and names(concert, show)), None)
+        if same:
+            same.genre_slugs = list(dict.fromkeys(same.genre_slugs + genres))  # found under both bands' genres
+        else:
+            concert.genre_slugs = genres
+            night.append(concert)
+            shows.append(concert)
+    return sorted(shows, key=lambda show: (show.starts_at, show.pk))
+
+
+def shows_by_period(shows: list[Concert]) -> list[tuple[str, list[Concert]]]:
+    """Shows under "This week" (the days before Friday), "This weekend" (Friday to Sunday), then their month."""
+    today = timezone.localdate()
+    friday = today + timedelta(days=4 - today.weekday())  # of today's week: in the past on a Saturday or Sunday
+    sunday = friday + timedelta(days=2)
+
+    def period(show: Concert) -> str:
+        day = timezone.localdate(show.starts_at)
+        if day > sunday:
+            return dateformat.format(day, "F Y")  # "January 2027"
+        return "This weekend" if day >= friday else "This week"
+
+    return [(name, list(group)) for name, group in groupby(shows, key=period)]
+
+
+def build_shows() -> None:
+    """Every show of every band, in shows/, with filters working in the browser."""
+    shows = site_shows()
+    link_other_bands(shows)
+    claimed = claimed_band_ids()
+    found = {slug for show in shows for slug in show.genre_slugs}
+    html = render_to_string(
+        "concerts/shows.html",
+        {
+            "periods": shows_by_period(shows),
+            "genres": Genre.objects.filter(slug__in=found),  # only those with a show to find
+            "url": f"{site_url()}/shows/",
+            "unclaimed": any(show.band_id not in claimed for show in shows),
+            "new_since": new_since(),
+            "osm_credit": osm_credit(shows),
+            "follow": follow_links(),
+        },
+    )
+    folder = settings.PUBLIC_DIR / "shows"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.html").write_text(html, encoding="utf-8")
+
+
 def build_home() -> None:
     """Home page (just announced concerts, then the bands), the site's "just announced" feed and events.json,
-    the "Your data" page, the guide for bands, at the root of PUBLIC_DIR; and the genres' pages, as they list
-    concerts of several bands."""
+    the "Your data" page, the guide for bands, at the root of PUBLIC_DIR; and the pages listing concerts of
+    several bands: the genres' and /shows/."""
     settings.PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
     announced = list(just_announced())
     bands = home_bands()
@@ -619,6 +692,7 @@ def build_home() -> None:
     )
     (settings.PUBLIC_DIR / "guide.html").write_text(guide, encoding="utf-8")
     build_genres()
+    build_shows()
 
 
 def build_all() -> None:
@@ -629,5 +703,5 @@ def build_all() -> None:
         build_band(band)
         slugs.add(band.slug)
     for folder in settings.PUBLIC_DIR.iterdir():
-        if folder.is_dir() and folder.name not in slugs | RESERVED_SLUGS:  # genre/ is the site's
+        if folder.is_dir() and folder.name not in slugs | RESERVED_SLUGS:  # genre/ and shows/ are the site's
             shutil.rmtree(folder)

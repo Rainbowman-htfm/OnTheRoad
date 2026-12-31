@@ -45,7 +45,7 @@ body { margin: 0; padding: .25rem .75rem; }
   var max = parseInt(params.get("dates"), 10);
   window.limitRows = function () {
     if (!(max > 0)) return;
-    Array.from(document.querySelectorAll("#concerts > li")).forEach(function (row, i) { row.hidden = i >= max; });
+    Array.from(document.querySelectorAll(".concerts > li")).forEach(function (row, i) { row.hidden = i >= max; });
   };
 })();
 </script>

@@ -1,0 +1,63 @@
+<script>
+// Where to look for concerts: "Near me", or a city having one. The location stays in the browser, nothing is sent
+// anywhere. Shared by the band page, the widget (no city field) and /shows/
+function otrKm(place, row) {
+  if (!place || !row.dataset.lat) return Infinity;
+  var rad = Math.PI / 180, lat = +row.dataset.lat, a = Math.sin((lat - place.lat) * rad / 2) ** 2
+    + Math.cos(place.lat * rad) * Math.cos(lat * rad) * Math.sin((row.dataset.lon - place.lon) * rad / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+function otrSlug(text) {  // "Saint-Étienne" → "saint-etienne"
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+}
+// changed(place) is called with {lat, lon, name} (no name for "Near me") or null, and returns the message to show.
+// Returns a function choosing a city by its name, "" for none
+function otrPlace(rows, changed) {
+  function get(id) { return document.getElementById(id); }
+  var near = get("near"), field = get("city-field"), input = get("city"), message = get("near-message");
+  var cities = new Map(), request = 0;
+  function choose(finished) {
+    var typed = input.value.trim(), city = typed && cities.get(otrSlug(typed));
+    if (typed && !city && !finished) return;  // still typing
+    request++;  // a location still on its way comes too late
+    message.textContent = changed(city || null) || "";
+    if (typed && !city) message.textContent = "“" + typed + "” isn't in the list of cities. Pick one from the list.";
+  }
+  if (field) {
+    rows.forEach(function (row) {
+      var city = row.dataset.city, slug = otrSlug(city);
+      if (row.dataset.lat && !cities.has(slug)) cities.set(slug, {name: city, lat: +row.dataset.lat, lon: +row.dataset.lon});
+    });
+    Array.from(cities.values()).sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (city) {
+      get("cities").appendChild(new Option(city.name, city.name));
+    });
+    input.oninput = function () { choose(false); };
+    input.onchange = function () { choose(true); };
+  }
+  if (!navigator.geolocation) {
+    if (field) field.hidden = false;
+  } else if (near) {
+    near.hidden = false;
+    near.onclick = function () {
+      var mine = ++request;
+      message.textContent = "Locating…";
+      navigator.geolocation.getCurrentPosition(function (position) {
+        if (mine !== request) return;
+        if (field) input.value = "";
+        message.textContent = changed({lat: position.coords.latitude, lon: position.coords.longitude}) || "";
+      }, function (error) {
+        if (mine !== request) return;
+        message.textContent = {
+          1: "Location access is off for this site. You can allow it in your browser settings" + (field ? ", or pick a city." : "."),
+          3: "Finding your location took too long. Try again" + (field ? " or pick a city." : ".")
+        }[error.code] || "Your device couldn't find your location." + (field ? " Pick a city instead." : "");
+        if (field) { field.hidden = false; input.focus(); }
+      }, {enableHighAccuracy: false, timeout: 10000, maximumAge: 600000});
+    };
+  }
+  return function (name) {
+    input.value = (cities.get(otrSlug(name)) || {name: name}).name;
+    choose(true);
+  };
+}
+</script>

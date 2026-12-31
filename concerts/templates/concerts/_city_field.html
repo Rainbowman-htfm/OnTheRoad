@@ -1,0 +1,2 @@
+{# A city to measure distances from, when the visitor's location is not available. _place.html fills the list with the cities of the concerts on the page #}
+<label id="city-field"{% if hide %} hidden{% endif %}>City <input class="field" id="city" list="cities" autocomplete="off" aria-describedby="near-message"></label><datalist id="cities"></datalist>

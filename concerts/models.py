@@ -50,7 +50,7 @@ hex_color = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Enter a colour like #c4161c.")
 
 
 # Addresses used by the site itself: a band page there would be hidden by it (config/urls.py)
-RESERVED_SLUGS = {"admin", "login", "static", "genre"}
+RESERVED_SLUGS = {"admin", "login", "static", "genre", "shows", "bands", "about"}
 
 
 def reserved_slug(value: str) -> None:
@@ -289,6 +289,8 @@ class Concert(models.Model):
     other_bands: "RelatedManager[OtherBand]"
     # Not stored: each other band's name and page address, "" when not on this site (public.link_other_bands)
     other_band_links: list[tuple[str, str]]
+    # Not stored: the genres its line on /shows/ is found under (public.site_shows)
+    genre_slugs: list[str]
 
     def __str__(self) -> str:
         return f"{self.band} — {self.venue} — {timezone.localtime(self.starts_at):%Y-%m-%d}"
