@@ -299,7 +299,9 @@ def link_other_bands(concerts: list[Concert]) -> None:
     """Each other band of the night, with its page when it is on this site, for the page and the widget."""
     for concert in concerts:
         concert.other_band_links = [
-            (str(act), page_url(act.band) if act.band else "") for act in concert.other_bands.all()
+            (str(act), page_url(act.band) if act.band else "")
+            for act in concert.other_bands.all()
+            if act.band not in getattr(concert, "bands", [])  # already in front of the line (site_shows)
         ]
 
 
@@ -524,7 +526,7 @@ def write_page(name: str, html: str) -> None:
 
 def site_shows() -> list[Concert]:
     """Every upcoming concert but the cancelled ones, soonest first. A night two of the site's bands play together is
-    entered by each: when both name the other, only the entry saying the most is kept, and links to the other band."""
+    entered by each: when both name the other, only the entry saying the most is kept, for both bands."""
     concerts = (
         Concert.objects.filter(starts_at__gte=start_of_today())
         .exclude(status=Concert.Status.CANCELLED)
@@ -547,8 +549,10 @@ def site_shows() -> list[Concert]:
         night = nights.setdefault((timezone.localdate(concert.starts_at), concert.venue_id), [])
         same = next((show for show in night if names(show, concert) and names(concert, show)), None)
         if same:
+            same.bands.append(concert.band)
             same.genre_slugs = list(dict.fromkeys(same.genre_slugs + genres))  # found under both bands' genres
         else:
+            concert.bands = [concert.band]
             concert.genre_slugs = genres
             night.append(concert)
             shows.append(concert)
@@ -576,7 +580,7 @@ def shows_page(shows: list[Concert], claimed: set[int], **context: Any) -> str:
         "concerts/shows.html",
         {
             "periods": shows_by_period(shows),
-            "unclaimed": any(show.band_id not in claimed for show in shows),
+            "unclaimed": any(band.pk not in claimed for show in shows for band in show.bands),
             "new_since": new_since(),
             "osm_credit": osm_credit(shows),
             "follow": follow_links(),

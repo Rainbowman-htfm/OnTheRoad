@@ -291,6 +291,8 @@ class Concert(models.Model):
     other_band_links: list[tuple[str, str]]
     # Not stored: the genres its line on /shows/ is found under (public.site_shows)
     genre_slugs: list[str]
+    # Not stored: the site's bands its line there is for, several when they play the night together (the same)
+    bands: list[Band]
 
     def __str__(self) -> str:
         return f"{self.band} — {self.venue} — {timezone.localtime(self.starts_at):%Y-%m-%d}"

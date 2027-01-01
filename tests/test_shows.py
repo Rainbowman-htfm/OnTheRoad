@@ -79,12 +79,17 @@ def test_on_a_sunday_the_weekend_is_today_and_the_next_day_is_not_this_week(site
 
 def test_a_night_two_bands_play_together_is_one_show_found_under_both_genres(site, venue):
     damantra, splenius = band("Damantra", "Metal"), band("Splenius", "Punk", "Metal")
-    add_concert(damantra, venue, days=5).other_bands.create(band=splenius)
+    together = add_concert(damantra, venue, days=5, ticket_url="https://tickets.example/1")
+    together.other_bands.create(band=splenius)
+    together.other_bands.create(name="Novelists")
     add_concert(splenius, venue, days=5, hour=21).other_bands.create(band=damantra)
     html = built(site)
     assert html.count('<li class="concert"') == 1
     assert 'data-genres="metal punk"' in html
-    assert '<a href="https://dates.example/splenius/">Splenius</a>' in html  # after "with"
+    # Both in front, and not again after "with"
+    assert '<a href="../damantra/">Damantra</a>, <a href="../splenius/">Splenius</a> · ' in html
+    assert "with Novelists</span>" in html
+    assert 'Tickets<span class="sr">, Damantra, Splenius, Le Plan' in html
 
 
 def test_the_entry_kept_for_a_shared_night_is_the_one_saying_the_most(site, venue):
