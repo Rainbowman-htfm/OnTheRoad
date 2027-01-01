@@ -4,12 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>All upcoming shows – On the Road</title>
-<meta name="description" content="Every upcoming show of the independent bands on On the Road, by date, genre and city">
-<meta property="og:title" content="All upcoming shows">
-<meta property="og:description" content="Every upcoming show of the independent bands on On the Road, by date, genre and city">
-<meta property="og:type" content="website">
-<meta property="og:url" content="{{ url }}">
-<meta property="og:site_name" content="On the Road">
+{% include "concerts/_open_graph.html" with title="All upcoming shows" description="Every upcoming show of the independent bands on On the Road, by date, genre and city" %}
 {% include "concerts/_style.html" %}
 <style>
 body { max-width: 60rem; margin: 0 auto; padding: 1rem; }
