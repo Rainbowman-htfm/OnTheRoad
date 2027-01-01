@@ -1,10 +1,11 @@
 """Static public files for each band, written to settings.PUBLIC_DIR/<slug>/:
 page, widget, iCal and RSS feeds, and the MusicEvent data as JSON; each genre's, in genre/<slug>/; and the site's own
-pages: the home page, every show in shows/."""
+pages: the home page, every show in shows/, every band in bands/."""
 
 import json
 import re
 import shutil
+import unicodedata
 import zlib
 from datetime import datetime, time, timedelta
 from itertools import groupby
@@ -532,7 +533,7 @@ def home_bands() -> list[dict[str, Any]]:
             "monogram": monogram(band),
             "calendar": calendar_links(page_url(band), band.name),
         }
-        for band in Band.objects.all()
+        for band in Band.objects.prefetch_related("genres")
     ]
     # Sorting is stable: bands keep their alphabetical order within each group
     return sorted(bands, key=lambda item: (item["next"] is None, item["next"].starts_at if item["next"] else 0))
@@ -649,10 +650,44 @@ def build_shows() -> None:
     (folder / "index.html").write_text(html, encoding="utf-8")
 
 
+def sort_name(name: str) -> str:
+    """A name without accents or capitals, to sort "Émeute" under E: SQLite puts it after Z."""
+    letters = unicodedata.normalize("NFKD", name)
+    return "".join(letter for letter in letters if not unicodedata.combining(letter)).casefold()
+
+
+def suggest_link() -> str:
+    return mailto(
+        "Suggest a band",
+        "Band:\nCity:\nOfficial link (website, Instagram…):\n\n"
+        "Would you like to help keep its dates up to date? yes / no\n",
+    )
+
+
+def build_bands(bands: list[dict[str, Any]]) -> None:
+    """Every band by name, in bands/, those without an upcoming show in a folded block. bands: from home_bands()."""
+    bands = sorted(bands, key=lambda item: sort_name(item["band"].name))
+    playing = [item for item in bands if item["next"]]
+    html = render_to_string(
+        "concerts/bands.html",
+        {
+            "playing": playing,
+            "resting": [item for item in bands if not item["next"]],
+            "url": f"{site_url()}/bands/",
+            "suggest": suggest_link(),
+            "osm_credit": osm_credit([item["next"] for item in playing]),
+            "follow": follow_links(),
+        },
+    )
+    folder = settings.PUBLIC_DIR / "bands"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.html").write_text(html, encoding="utf-8")
+
+
 def build_home() -> None:
     """Home page (just announced concerts, then the bands), the site's "just announced" feed and events.json,
     the "Your data" page, the guide for bands, at the root of PUBLIC_DIR; and the pages listing concerts of
-    several bands: the genres' and /shows/."""
+    several bands: the genres', /shows/ and /bands/."""
     settings.PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
     announced = list(just_announced())
     bands = home_bands()
@@ -667,11 +702,7 @@ def build_home() -> None:
             "contact": settings.CONTACT_EMAIL,
             "source": settings.SOURCE_URL,
             "follow": follow_links(),
-            "suggest": mailto(
-                "Suggest a band",
-                "Band:\nCity:\nOfficial link (website, Instagram…):\n\n"
-                "Would you like to help keep its dates up to date? yes / no\n",
-            ),
+            "suggest": suggest_link(),
         },
     )
     (settings.PUBLIC_DIR / "index.html").write_text(html, encoding="utf-8")
@@ -693,6 +724,7 @@ def build_home() -> None:
     (settings.PUBLIC_DIR / "guide.html").write_text(guide, encoding="utf-8")
     build_genres()
     build_shows()
+    build_bands(bands)
 
 
 def build_all() -> None:
@@ -703,5 +735,5 @@ def build_all() -> None:
         build_band(band)
         slugs.add(band.slug)
     for folder in settings.PUBLIC_DIR.iterdir():
-        if folder.is_dir() and folder.name not in slugs | RESERVED_SLUGS:  # genre/ and shows/ are the site's
+        if folder.is_dir() and folder.name not in slugs | RESERVED_SLUGS:  # genre/, shows/ and bands/ are the site's
             shutil.rmtree(folder)

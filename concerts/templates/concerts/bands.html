@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All bands – On the Road</title>
+{% include "concerts/_open_graph.html" with title="All bands" description="Every independent band on On the Road, with its genres and its next show" %}
+{% include "concerts/_style.html" %}
+<style>
+body { max-width: 42rem; margin: 0 auto; padding: 1rem; }
+h1 { margin: 0; }
+.bands { list-style: none; padding: 0; }
+.bands li { display: flex; align-items: center; gap: .8rem; padding: var(--pad) 0; border-bottom: 1px solid var(--line); }
+.bands .name { display: block; font-weight: 700; }
+/* Monogram: the band's initials, no image to load; white on a mid-dark colour reads well */
+.mono { width: 2.6rem; height: 2.6rem; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 700; color: #fff; }
+summary { cursor: pointer; padding: .3rem 0; }
+</style>
+</head>
+<body>
+<h1>All bands</h1>
+{% if playing or resting %}
+{# Shown by the script: without JavaScript, the whole list and no search #}
+<p id="search-field" hidden><label>Search <input class="field" id="search" type="search" autocomplete="off"></label> <span id="count" aria-live="polite"></span></p>
+{% if playing %}<ul class="bands">
+{% for item in playing %}{% include "concerts/_band_line.html" %}{% endfor %}</ul>{% endif %}
+{% if resting %}<details id="resting"><summary>Bands with no upcoming shows ({{ resting|length }})</summary>
+<ul class="bands">
+{% for item in resting %}{% include "concerts/_band_line.html" %}{% endfor %}</ul>
+</details>{% endif %}
+{% else %}
+<p>No bands yet.</p>
+{% endif %}
+{% if suggest %}<p>A band you like isn't here? <a href="{{ suggest }}">Tell us</a>, or help keep its dates up to date.</p>{% endif %}
+{% include "concerts/_osm_credit.html" %}
+{% include "concerts/_follow.html" with small=True %}
+<p class="credit"><a href="../data.html">Your data</a> · <a href="../">On the Road</a></p>
+{% if playing or resting %}
+<script>
+(function () {
+  function get(id) { return document.getElementById(id); }
+  function plain(text) { return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }  // "É" → "e"
+  var resting = get("resting"), wasOpen = null;  // whether the visitor had opened the block before searching
+  get("search-field").hidden = false;
+  get("search").oninput = function () {
+    var asked = plain(this.value), found = 0;
+    document.querySelectorAll(".bands li").forEach(function (line) {
+      line.hidden = plain(line.querySelector(".name").textContent).indexOf(asked) < 0;
+      if (!line.hidden) found++;
+    });
+    get("count").textContent = !asked ? "" : found ? found + (found === 1 ? " band" : " bands") : "No band by that name.";
+    if (!resting) return;
+    if (asked && wasOpen === null) wasOpen = resting.open;
+    resting.hidden = !resting.querySelector("li:not([hidden])");
+    resting.open = asked ? true : !!wasOpen;
+    if (!asked) wasOpen = null;
+  };
+})();
+</script>
+{% endif %}
+</body>
+</html>
