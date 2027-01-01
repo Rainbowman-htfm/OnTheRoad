@@ -1,11 +1,12 @@
-<!doctype html>
+{# Every show, in shows/, or one genre's, in genre/<slug>/: then with its bands, calendar and feed, and no genre menu #}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>All upcoming shows – On the Road</title>
-{% include "concerts/_open_graph.html" with title="All upcoming shows" description="Every upcoming show of the independent bands on On the Road, by date, genre and city" %}
-{% include "concerts/_style.html" %}
+<title>{{ title }} – On the Road</title>
+{% include "concerts/_open_graph.html" %}
+{% if genre %}<link rel="alternate" type="application/rss+xml" title="{{ genre.name }} – upcoming concerts" href="concerts.xml">
+{% endif %}{% include "concerts/_style.html" %}
 <style>
 body { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 h1 { margin: 0; }
@@ -16,10 +17,12 @@ h2 { margin: 1.5rem 0 .3rem; }
 </style>
 </head>
 <body>
-{% include "concerts/_nav.html" with root="../" page="shows" %}
-<h1>All upcoming shows</h1>
-{% if unclaimed %}<p class="unclaimed">Dates of bands that don't manage their own page are listed by On the Road, from the bands' public announcements.</p>{% endif %}
-{% if periods %}
+{% include "concerts/_nav.html" %}
+<h1>{{ title }}</h1>
+{% if genre %}<p class="muted">{% for band in genre.bands.all %}<a href="{{ root }}{{ band.slug }}/">{{ band.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}{% if unclaimed %}<p class="unclaimed">Dates of bands that don't manage their own page are listed by On the Road, from the bands' public announcements.</p>{% endif %}
+{% if genre %}<div>{% include "concerts/_calendar_menu.html" %} · <a href="concerts.xml">RSS</a></div>
+{% endif %}{% if periods %}
 {# Shown by the script: without JavaScript, the whole list and no filters #}
 <form class="filters" id="filters" aria-label="Filter the shows" autocomplete="off" hidden>
   {% if genres %}<label>Genre <select class="field" id="genre"><option value="">All</option>{% for genre in genres %}<option value="{{ genre.slug }}">{{ genre.name }}</option>{% endfor %}</select></label>{% endif %}
@@ -33,7 +36,7 @@ h2 { margin: 1.5rem 0 .3rem; }
 {% for name, shows in periods %}
 <section>
 <h2>{{ name }}</h2>
-{% include "concerts/_concert_list.html" with concerts=shows show_band=True root="../" %}
+{% include "concerts/_concert_list.html" with concerts=shows show_band=True %}
 </section>
 {% endfor %}
 {% else %}
@@ -41,7 +44,7 @@ h2 { margin: 1.5rem 0 .3rem; }
 {% endif %}
 {% include "concerts/_osm_credit.html" %}
 {% include "concerts/_follow.html" with small=True %}
-<p class="credit"><a href="../data.html">Your data</a></p>
+<p class="credit"><a href="{{ root }}data.html">Your data</a></p>
 {% if periods %}
 {% include "concerts/_place.html" %}
 <script>

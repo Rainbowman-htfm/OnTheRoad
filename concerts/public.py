@@ -522,46 +522,6 @@ def write_page(name: str, html: str) -> None:
     (folder / "index.html").write_text(html, encoding="utf-8")
 
 
-def build_genres() -> None:
-    """Each genre's page, with the upcoming concerts of its bands, and its iCal and RSS feeds, in genre/<slug>/;
-    the folders of deleted or renamed genres go."""
-    claimed = claimed_band_ids()
-    slugs: set[str] = set()
-    # ponytail: every genre at every save, a few queries each; only the changed bands' genres if they grow many
-    # A genre without bands has no page: its folder goes, like a deleted genre's
-    for genre in Genre.objects.filter(bands__isnull=False).distinct().prefetch_related("bands"):
-        slugs.add(genre.slug)
-        concerts = Concert.objects.filter(band__genres=genre)
-        upcoming = list(
-            concerts.filter(starts_at__gte=start_of_today())
-            .select_related("band", "venue", "event")
-            .prefetch_related(OTHER_BANDS)
-            .order_by("starts_at")
-        )
-        link_other_bands(upcoming)
-        folder = settings.PUBLIC_DIR / "genre" / genre.slug
-        folder.mkdir(parents=True, exist_ok=True)
-        html = render_to_string(
-            "concerts/genre.html",
-            {
-                "genre": genre,
-                "bands": genre.bands.all(),
-                "unclaimed": any(concert.band_id not in claimed for concert in upcoming),
-                "concerts": upcoming,
-                "calendar": calendar_links(genre_url(genre), genre.name),
-                "new_since": new_since(),
-                "osm_credit": osm_credit(upcoming),
-                "follow": follow_links(),
-            },
-        )
-        (folder / "index.html").write_text(html, encoding="utf-8")
-        (folder / "concerts.ics").write_bytes(calendar(genre.name, concerts, claimed))
-        (folder / "concerts.xml").write_text(rss(upcoming, claimed, genre=genre), encoding="utf-8")
-    for folder in (settings.PUBLIC_DIR / "genre").glob("*/"):
-        if folder.name not in slugs:
-            shutil.rmtree(folder)
-
-
 def site_shows() -> list[Concert]:
     """Every upcoming concert but the cancelled ones, soonest first. A night two of the site's bands play together is
     entered by each: when both name the other, only the entry saying the most is kept, and links to the other band."""
@@ -610,23 +570,71 @@ def shows_by_period(shows: list[Concert]) -> list[tuple[str, list[Concert]]]:
     return [(name, list(group)) for name, group in groupby(shows, key=period)]
 
 
-def build_shows(shows: list[Concert]) -> None:
-    """Every show of every band, in shows/, with filters working in the browser. shows: from site_shows()."""
-    claimed = claimed_band_ids()
-    found = {slug for show in shows for slug in show.genre_slugs}
-    html = render_to_string(
+def shows_page(shows: list[Concert], claimed: set[int], **context: Any) -> str:
+    """A list of shows by date, with filters working in the browser: every show, or one genre's."""
+    return render_to_string(
         "concerts/shows.html",
         {
             "periods": shows_by_period(shows),
-            "genres": Genre.objects.filter(slug__in=found),  # only those with a show to find
-            "url": f"{site_url()}/shows/",
             "unclaimed": any(show.band_id not in claimed for show in shows),
             "new_since": new_since(),
             "osm_credit": osm_credit(shows),
             "follow": follow_links(),
+            **context,
         },
     )
+
+
+def build_shows(shows: list[Concert]) -> None:
+    """Every show of every band, in shows/. shows: from site_shows()."""
+    found = {slug for show in shows for slug in show.genre_slugs}
+    html = shows_page(
+        shows,
+        claimed_band_ids(),
+        title="All upcoming shows",
+        description="Every upcoming show of the independent bands on On the Road, by date, genre and city",
+        url=f"{site_url()}/shows/",
+        root="../",
+        page="shows",
+        genres=Genre.objects.filter(slug__in=found),  # only those with a show to find
+    )
     write_page("shows", html)
+
+
+def build_genres(shows: list[Concert]) -> None:
+    """Each genre's page, with the shows of its bands, and its iCal and RSS feeds, in genre/<slug>/; the folders of
+    deleted or renamed genres go. shows: from site_shows()."""
+    claimed = claimed_band_ids()
+    slugs: set[str] = set()
+    # ponytail: every genre at every save, a few queries each; only the changed bands' genres if they grow many
+    # A genre without bands has no page: its folder goes, like a deleted genre's
+    for genre in Genre.objects.filter(bands__isnull=False).distinct().prefetch_related("bands"):
+        slugs.add(genre.slug)
+        html = shows_page(
+            [show for show in shows if genre.slug in show.genre_slugs],
+            claimed,
+            title=f"Upcoming {genre.name} shows",
+            description=f"Every upcoming show of the {genre.name} bands on On the Road, by date and city",
+            url=genre_url(genre),
+            root="../../",
+            genre=genre,
+            calendar=calendar_links(genre_url(genre), genre.name),
+        )
+        write_page(f"genre/{genre.slug}", html)
+        # The feeds keep the cancelled concerts, and both entries of a night two bands play together
+        concerts = Concert.objects.filter(band__genres=genre)
+        upcoming = (
+            concerts.filter(starts_at__gte=start_of_today())
+            .select_related("band", "venue", "event")
+            .prefetch_related(OTHER_BANDS)
+            .order_by("starts_at")
+        )
+        folder = settings.PUBLIC_DIR / "genre" / genre.slug
+        (folder / "concerts.ics").write_bytes(calendar(genre.name, concerts, claimed))
+        (folder / "concerts.xml").write_text(rss(list(upcoming), claimed, genre=genre), encoding="utf-8")
+    for folder in (settings.PUBLIC_DIR / "genre").glob("*/"):
+        if folder.name not in slugs:
+            shutil.rmtree(folder)
 
 
 def sort_name(name: str) -> str:
@@ -721,7 +729,7 @@ def build_home() -> None:
         "follow": follow_links(),
     }
     write_page("about", render_to_string("concerts/about.html", about))
-    build_genres()
+    build_genres(shows)
     build_shows(shows)
     build_bands()
 
