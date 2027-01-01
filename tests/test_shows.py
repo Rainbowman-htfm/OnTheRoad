@@ -143,3 +143,27 @@ def test_scripts_stay_light(site, venue):
 def test_the_sites_own_addresses_are_not_for_bands(slug):
     with pytest.raises(ValidationError):
         Band(name="X", slug=slug).full_clean()
+
+
+def test_a_genre_page_is_the_same_list_with_only_its_shows(site, venue):
+    damantra, splenius, fatima = band("Damantra", "Metal"), band("Splenius", "Punk"), band("Fatima", "Metal")
+    add_concert(damantra, venue, days=5).other_bands.create(band=fatima)
+    add_concert(fatima, venue, days=5).other_bands.create(band=damantra)
+    add_concert(splenius, venue, days=6)
+    add_concert(fatima, venue, days=8, status=Concert.Status.CANCELLED)
+    public.build_all()
+    folder = site / "genre" / "metal"
+    html = (folder / "index.html").read_text()
+    assert re.findall(r'<strong class="venue"><a href="../../(\w+)/">', html) == ["damantra"]
+    assert "<h2>This weekend</h2>" in html and 'id="near"' in html
+    assert 'id="genre"' not in html  # one genre already
+    # The feeds still have every entry, the cancelled one too
+    assert (folder / "concerts.ics").read_text().count("BEGIN:VEVENT") == 3
+    assert (folder / "concerts.xml").read_text().count("<item>") == 3
+
+
+def test_a_genre_without_shows_has_a_page(site):
+    band("Damantra", "Metal")
+    public.build_all()
+    html = (site / "genre" / "metal" / "index.html").read_text()
+    assert "No upcoming shows." in html and 'href="concerts.xml">RSS' in html and "<script" not in html
