@@ -4,33 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>On the Road – concert dates from independent bands</title>
-<meta name="description" content="Concert dates from independent bands. Follow them without an account, without being tracked.">
+{% include "concerts/_open_graph.html" with title="On the Road" description="Concert dates from independent bands, to follow without an account and without being tracked." %}
 <link rel="alternate" type="application/rss+xml" title="Just announced" href="just-announced.xml">
 {% include "concerts/_style.html" %}
 <style>
-body { max-width: 54rem; margin: 0 auto; padding: 1rem; }
-h1 { margin-bottom: .2rem; }
-h2 { margin-top: 2rem; }
-.bands, .announced { list-style: none; padding: 0; }
-.bands li, .announced li { padding: var(--pad) 0; border-bottom: 1px solid var(--line); }
-.bands li { display: flex; align-items: center; gap: .8rem; }
-.bands .name { display: block; font-weight: 700; }
-.bands .add { flex: none; font-size: .9em; }
-.bands .calendar ul { left: auto; right: 0; }  /* the button is at the right edge */
-.bands .info { flex: 1; }
-/* Wide screens: the next shows in a column, easy to compare from one band to the next */
-@media (min-width: 900px) {
-  .bands .info { display: grid; grid-template-columns: 14rem 1fr; gap: .8rem; align-items: center; }
-}
-/* Monogram: the band's initials, no image to load; white on a mid-dark colour reads well */
-.mono { width: 2.6rem; height: 2.6rem; flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: 700; color: #fff; }
-.principles li { margin-bottom: .4rem; }
+body { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+h1 { margin: .3rem 0 0; }
+h1 + p { margin: .2rem 0 .5rem; }
+h2 { margin: 1.5rem 0 .3rem; }
+.announced { list-style: none; padding: 0; margin: 0; }
+.announced li { padding: var(--pad) 0; border-bottom: 1px solid var(--line); }
 footer { margin-top: 2rem; font-size: .9em; }
 </style>
 </head>
 <body>
+{% include "concerts/_nav.html" with page="home" %}
 <h1>On the Road</h1>
-<p class="muted">Concert dates from independent bands. Follow them without an account, without being tracked.</p>
+<p>Concert dates from independent bands, to follow without an account and without being tracked.</p>
+{% if genres %}<nav class="site" aria-label="Genres">{% for genre in genres %}<a href="genre/{{ genre.slug }}/">{{ genre.name }}</a> {% endfor %}</nav>{% endif %}
+
+{% if coming_up %}
+<h2>Coming up</h2>
+{% include "concerts/_concert_list.html" with concerts=coming_up show_band=True %}
+<p><a href="shows/">All shows</a> · <a href="bands/">All {{ band_count }} band{{ band_count|pluralize }}</a></p>
+{% else %}
+<p>No upcoming shows.</p>
+{% endif %}
 
 {% if announced %}
 <h2>Just announced</h2>
@@ -40,54 +39,12 @@ footer { margin-top: 2rem; font-size: .9em; }
 <p class="muted">Follow new announcements: <a href="just-announced.xml">RSS</a></p>
 {% endif %}
 
-<p><a href="shows/">All upcoming shows</a></p>
-
-<h2>Bands</h2>
-{% if genres %}<p>By genre, with their own calendar: {% for genre in genres %}<a href="genre/{{ genre.slug }}/">{{ genre.name }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-{% if bands %}
-<ul class="bands">
-{% for item in bands %}<li>
-  <span class="mono" style="background: hsl({{ item.monogram.hue }}, 45%, 38%)" aria-hidden="true">{{ item.monogram.initials }}</span>
-  <span class="info">
-    <a class="name" href="{{ item.band.slug }}/">{{ item.band.name }}</a>
-    <span class="muted">{% with concert=item.next %}{% if concert %}Next show: {{ concert.starts_at|date:"D j M" }} · {% include "concerts/_venue.html" %}{% if concert.place_name != concert.venue.city %}, {{ concert.venue.city }}{% endif %}{% else %}No upcoming shows{% endif %}{% endwith %}</span>
-  </span>
-  <span class="add">{% include "concerts/_calendar_menu.html" with calendar=item.calendar %}</span>
-</li>
-{% endfor %}</ul>
-{% else %}
-<p>No bands yet.</p>
-{% endif %}
-{% if suggest %}<p>A band you like isn't here? <a href="{{ suggest }}">Tell us</a>, or help keep its dates up to date.</p>{% endif %}
-
-<h2>Follow a band in one tap</h2>
-<p>Tap "Add to my calendar" on a band's page and their upcoming shows will appear in your phone's calendar — and stay up to date when dates change.</p>
-<p>No account to create. No email to give. We don't know who you are, and we like it that way.</p>
-
-<h2>For bands</h2>
-<p>Enter your dates once. You get:</p>
-<ul>
-  <li>a page to put in your Linktree or bio,</li>
-  <li>a widget for your own website,</li>
-  <li>a calendar feed your fans can follow,</li>
-  <li>structured data so search engines show your dates.</li>
-</ul>
-<p>Your data is yours: we never sell it or share it with partners. Like any concert announcement, your dates are public.</p>
-<p><a href="guide.html">How it works for bands</a></p>
-{% if contact %}<p><strong>Want your band here? <a href="mailto:{{ contact }}">Get in touch</a></strong></p>{% endif %}
-
-<h2>Our principles</h2>
-<ul class="principles">
-  <li><strong>No account for fans, no tracking.</strong> No trackers, no third-party services loaded by our pages. Only bands have an account, to manage their dates.</li>
-  <li><strong>Lightweight.</strong> Static pages of a few kilobytes: fast even in Instagram's in-app browser, with a minimal footprint.</li>
-  <li><strong>Independent.</strong> No ads, no data sold. Concert dates are public information; we don't monetise them.</li>
-  <li><strong>Open.</strong> Free software under the AGPL licence: <a href="{{ source }}">read the code</a>.</li>
-</ul>
-
 {% include "concerts/_osm_credit.html" %}
 <footer class="muted">
+<p>No account, no ads, no tracking. <a href="about/">About On the Road</a></p>
+<p>In a band? <a href="guide.html">Enter your dates once, they go everywhere</a></p>
 {% include "concerts/_follow.html" with me=True %}
-<p>{% if contact %}<a href="mailto:{{ contact }}">Contact</a> · {% endif %}<a href="data.html">Your data</a> · <a href="{{ source }}">Source code</a> (AGPL-3.0) · No cookies on public pages, no analytics.</p>
+<p>{% if contact %}<a href="mailto:{{ contact }}">Contact</a> · {% endif %}<a href="data.html">Your data</a> · <a href="{{ source }}">Source code</a> (AGPL-3.0)</p>
 </footer>
 </body>
 </html>

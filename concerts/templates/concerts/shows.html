@@ -16,6 +16,7 @@ h2 { margin: 1.5rem 0 .3rem; }
 </style>
 </head>
 <body>
+{% include "concerts/_nav.html" with root="../" page="shows" %}
 <h1>All upcoming shows</h1>
 {% if unclaimed %}<p class="unclaimed">Dates of bands that don't manage their own page are listed by On the Road, from the bands' public announcements.</p>{% endif %}
 {% if periods %}
@@ -40,7 +41,7 @@ h2 { margin: 1.5rem 0 .3rem; }
 {% endif %}
 {% include "concerts/_osm_credit.html" %}
 {% include "concerts/_follow.html" with small=True %}
-<p class="credit"><a href="../data.html">Your data</a> · <a href="../">On the Road</a></p>
+<p class="credit"><a href="../data.html">Your data</a></p>
 {% if periods %}
 {% include "concerts/_place.html" %}
 <script>

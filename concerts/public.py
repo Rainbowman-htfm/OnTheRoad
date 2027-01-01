@@ -1,6 +1,6 @@
 """Static public files for each band, written to settings.PUBLIC_DIR/<slug>/:
 page, widget, iCal and RSS feeds, and the MusicEvent data as JSON; each genre's, in genre/<slug>/; and the site's own
-pages: the home page, every show in shows/, every band in bands/."""
+pages: the home page, every show in shows/, every band in bands/, about/."""
 
 import json
 import re
@@ -103,7 +103,7 @@ def calendar_links(page: str, name: str) -> dict[str, str]:
         "google": "https://calendar.google.com/calendar/r?" + urlencode({"cid": webcal}),
         "outlook": "https://outlook.live.com/calendar/0/addfromweb?" + urlencode({"url": feed, "name": name}),
         "feed": feed,
-        "name": name,  # for screen readers: which band's "Add to my calendar", on the home page
+        "name": name,  # for screen readers: whose "Add to my calendar"
     }
 
 
@@ -515,28 +515,11 @@ def remove_band(slug: str) -> None:
     shutil.rmtree(settings.PUBLIC_DIR / slug, ignore_errors=True)
 
 
-def home_bands() -> list[dict[str, Any]]:
-    """Every band with its next concert, soonest first; bands without one last, by name."""
-    upcoming = (
-        Concert.objects.filter(starts_at__gte=start_of_today())
-        .exclude(status=Concert.Status.CANCELLED)
-        .select_related("venue", "event")
-        .order_by("starts_at")
-    )
-    next_concert: dict[int, Concert] = {}
-    for concert in upcoming:
-        next_concert.setdefault(concert.band_id, concert)
-    bands = [
-        {
-            "band": band,
-            "next": next_concert.get(band.pk),
-            "monogram": monogram(band),
-            "calendar": calendar_links(page_url(band), band.name),
-        }
-        for band in Band.objects.prefetch_related("genres")
-    ]
-    # Sorting is stable: bands keep their alphabetical order within each group
-    return sorted(bands, key=lambda item: (item["next"] is None, item["next"].starts_at if item["next"] else 0))
+def write_page(name: str, html: str) -> None:
+    """One of the site's own pages, at /<name>/."""
+    folder = settings.PUBLIC_DIR / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "index.html").write_text(html, encoding="utf-8")
 
 
 def build_genres() -> None:
@@ -627,10 +610,8 @@ def shows_by_period(shows: list[Concert]) -> list[tuple[str, list[Concert]]]:
     return [(name, list(group)) for name, group in groupby(shows, key=period)]
 
 
-def build_shows() -> None:
-    """Every show of every band, in shows/, with filters working in the browser."""
-    shows = site_shows()
-    link_other_bands(shows)
+def build_shows(shows: list[Concert]) -> None:
+    """Every show of every band, in shows/, with filters working in the browser. shows: from site_shows()."""
     claimed = claimed_band_ids()
     found = {slug for show in shows for slug in show.genre_slugs}
     html = render_to_string(
@@ -645,9 +626,7 @@ def build_shows() -> None:
             "follow": follow_links(),
         },
     )
-    folder = settings.PUBLIC_DIR / "shows"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "index.html").write_text(html, encoding="utf-8")
+    write_page("shows", html)
 
 
 def sort_name(name: str) -> str:
@@ -656,53 +635,67 @@ def sort_name(name: str) -> str:
     return "".join(letter for letter in letters if not unicodedata.combining(letter)).casefold()
 
 
-def suggest_link() -> str:
-    return mailto(
-        "Suggest a band",
-        "Band:\nCity:\nOfficial link (website, Instagram…):\n\n"
-        "Would you like to help keep its dates up to date? yes / no\n",
+def build_bands() -> None:
+    """Every band by name, in bands/, with its next show; those without one in a folded block."""
+    upcoming = (
+        Concert.objects.filter(starts_at__gte=start_of_today())
+        .exclude(status=Concert.Status.CANCELLED)
+        .select_related("venue")
+        .order_by("starts_at")
     )
-
-
-def build_bands(bands: list[dict[str, Any]]) -> None:
-    """Every band by name, in bands/, those without an upcoming show in a folded block. bands: from home_bands()."""
-    bands = sorted(bands, key=lambda item: sort_name(item["band"].name))
-    playing = [item for item in bands if item["next"]]
+    # Not from site_shows(), where a night two bands play together is under only one of them
+    next_show: dict[int, Concert] = {}
+    for concert in upcoming:
+        next_show.setdefault(concert.band_id, concert)
+    bands = sorted(Band.objects.prefetch_related("genres"), key=lambda band: sort_name(band.name))
+    lines = [{"band": band, "next": next_show.get(band.pk), "monogram": monogram(band)} for band in bands]
     html = render_to_string(
         "concerts/bands.html",
         {
-            "playing": playing,
-            "resting": [item for item in bands if not item["next"]],
+            "playing": [line for line in lines if line["next"]],
+            "resting": [line for line in lines if not line["next"]],
             "url": f"{site_url()}/bands/",
-            "suggest": suggest_link(),
-            "osm_credit": osm_credit([item["next"] for item in playing]),
+            "suggest": mailto(
+                "Suggest a band",
+                "Band:\nCity:\nOfficial link (website, Instagram…):\n\n"
+                "Would you like to help keep its dates up to date? yes / no\n",
+            ),
+            "osm_credit": osm_credit(list(next_show.values())),
             "follow": follow_links(),
         },
     )
-    folder = settings.PUBLIC_DIR / "bands"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "index.html").write_text(html, encoding="utf-8")
+    write_page("bands", html)
+
+
+# The home page's lists stay short: /shows/ has everything
+HOME_SHOWS = 10
+HOME_ANNOUNCED = 6
 
 
 def build_home() -> None:
-    """Home page (just announced concerts, then the bands), the site's "just announced" feed and events.json,
-    the "Your data" page, the guide for bands, at the root of PUBLIC_DIR; and the pages listing concerts of
-    several bands: the genres', /shows/ and /bands/."""
+    """Home page (the next shows, then just announced), the site's "just announced" feed and events.json,
+    the "Your data" page, the guide for bands, at the root of PUBLIC_DIR; /about/; and the pages of several bands:
+    the genres', /shows/ and /bands/."""
     settings.PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
     announced = list(just_announced())
-    bands = home_bands()
-    shown = announced + [item["next"] for item in bands if item["next"]]
+    announced_lines = announced_by_band(announced)[:HOME_ANNOUNCED]
+    shows = site_shows()
+    link_other_bands(shows)
+    coming_up = shows[:HOME_SHOWS]
+    shown = coming_up + [concert for line in announced_lines for concert in line["dates"]]
     html = render_to_string(
         "concerts/home.html",
         {
-            "bands": bands,
+            "url": f"{site_url()}/",
             "genres": Genre.objects.filter(bands__isnull=False).distinct(),  # a genre without bands has no page
-            "announced": announced_by_band(announced),
+            "announced": announced_lines,
+            "coming_up": coming_up,
+            "band_count": Band.objects.count(),
+            "new_since": new_since(),
             "osm_credit": osm_credit(shown),
             "contact": settings.CONTACT_EMAIL,
             "source": settings.SOURCE_URL,
             "follow": follow_links(),
-            "suggest": suggest_link(),
         },
     )
     (settings.PUBLIC_DIR / "index.html").write_text(html, encoding="utf-8")
@@ -722,9 +715,15 @@ def build_home() -> None:
         },
     )
     (settings.PUBLIC_DIR / "guide.html").write_text(guide, encoding="utf-8")
+    about = {
+        "url": f"{site_url()}/about/",
+        "source": settings.SOURCE_URL,
+        "follow": follow_links(),
+    }
+    write_page("about", render_to_string("concerts/about.html", about))
     build_genres()
-    build_shows()
-    build_bands(bands)
+    build_shows(shows)
+    build_bands()
 
 
 def build_all() -> None:
@@ -735,5 +734,5 @@ def build_all() -> None:
         build_band(band)
         slugs.add(band.slug)
     for folder in settings.PUBLIC_DIR.iterdir():
-        if folder.is_dir() and folder.name not in slugs | RESERVED_SLUGS:  # genre/, shows/ and bands/ are the site's
+        if folder.is_dir() and folder.name not in slugs | RESERVED_SLUGS:  # genre/, shows/… are the site's
             shutil.rmtree(folder)

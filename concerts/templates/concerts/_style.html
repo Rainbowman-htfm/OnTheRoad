@@ -13,6 +13,11 @@ a { color: inherit; }
 .muted, .details, .tile .m { opacity: .7; }
 .field { font: inherit; color: inherit; background: var(--bg); border: 1px solid; border-radius: var(--radius); padding: .25rem .5rem; max-width: 14rem; }
 .near { font: inherit; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: var(--radius); padding: .25rem .7rem; cursor: pointer; }
+/* The site's links, on every page; small and in the band's colours on a band's page */
+.site { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.site a { padding: .3rem 0; }
+.site [aria-current] { font-weight: 700; }
+.site.small { font-size: .85em; margin-bottom: .5rem; }
 .concerts { list-style: none; padding: 0; margin: 0; }
 .concert { display: flex; gap: .8rem; align-items: center; padding: var(--pad) 0; border-bottom: 1px solid var(--line); }
 .tile { width: 3rem; flex: none; text-align: center; border: 1px solid var(--line); border-radius: var(--radius); padding: .25rem 0; }

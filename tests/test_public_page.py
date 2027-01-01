@@ -138,15 +138,15 @@ def test_saving_a_concert_rewrites_the_page(band, venue, public_dir, django_capt
     assert not (public_dir / "damantra").exists()
 
 
-def test_home_page_lists_bands(band, public_dir, django_capture_on_commit_callbacks):
+def test_bands_page_follows_bands_added_and_deleted(band, public_dir, django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
         Band.objects.create(name="DVM Spero", slug="dvm-spero")
-    home = (public_dir / "index.html").read_text()
-    assert '<a class="name" href="damantra/">Damantra</a>' in home
-    assert '<a class="name" href="dvm-spero/">DVM Spero</a>' in home
+    page = (public_dir / "bands" / "index.html").read_text()
+    assert '<a class="name" href="../damantra/">Damantra</a>' in page
+    assert '<a class="name" href="../dvm-spero/">DVM Spero</a>' in page
     with django_capture_on_commit_callbacks(execute=True):
         Band.objects.get(slug="dvm-spero").delete()
-    assert "DVM Spero" not in (public_dir / "index.html").read_text()
+    assert "DVM Spero" not in (public_dir / "bands" / "index.html").read_text()
 
 
 def test_public_files_are_served(client, band, public_dir):
@@ -168,18 +168,8 @@ def test_build_all_removes_pages_of_renamed_bands(band, public_dir):
     assert not (public_dir / "old-slug").exists()
 
 
-def test_home_page_bands_sorted_by_next_show(band, venue, public_dir):
-    Band.objects.create(name="Faith In Agony", slug="faith-in-agony")
-    later = Band.objects.create(name="Splenius", slug="splenius")
-    Concert.objects.create(band=later, venue=venue, starts_at=timezone.now() + timedelta(days=30))
-    Concert.objects.create(band=band, venue=venue, starts_at=timezone.now() + timedelta(days=3))
-    public.build_home()
-    home = (public_dir / "index.html").read_text()
-    # Soonest show first; bands without one last
-    assert home.index(">Damantra<") < home.index(">Splenius<") < home.index(">Faith In Agony<")
-    assert "No upcoming shows" in home and "Next show: " in home
+def test_monogram_is_the_first_and_last_words_initials():
     assert public.monogram(Band(name="Faith In Agony", slug="faith-in-agony"))["initials"] == "FA"
-    assert 'href="webcal://' in home
 
 
 def test_calendar_choices(band):
@@ -203,7 +193,7 @@ def test_home_page_contact_only_when_configured(band, public_dir, settings):
     assert "mailto:" not in (public_dir / "index.html").read_text()
     settings.CONTACT_EMAIL = "contact@example.org"
     public.build_home()
-    assert (public_dir / "index.html").read_text().count('href="mailto:contact@example.org"') == 2
+    assert (public_dir / "index.html").read_text().count('href="mailto:contact@example.org"') == 1
 
 
 def test_home_page_links_the_accounts_only_when_configured(public_dir, settings):
@@ -242,7 +232,7 @@ def test_your_data_page_is_linked_and_kept_by_the_nightly_build(band, public_dir
 def test_source_code_linked_from_home_and_data_pages(public_dir, settings):
     settings.SOURCE_URL = "https://code.example.org/otr"
     public.build_home()
-    for page in ["index.html", "data.html"]:
+    for page in ["index.html", "data.html", "about/index.html"]:
         assert 'href="https://code.example.org/otr"' in (public_dir / page).read_text()
 
 
@@ -252,6 +242,7 @@ def test_guide_for_bands_is_built_and_linked(public_dir, client, settings):
     guide = (public_dir / "guide.html").read_text()
     assert "Finding the venue" in guide and "30 minutes" in guide and "mailto:contact@example.org" in guide
     assert f'"New" for {public.NEW_DAYS} days' in guide
+    assert "Want your band here?" in guide and 'href="login/"' in guide
     assert 'href="guide.html"' in (public_dir / "index.html").read_text()
     client.force_login(Account.objects.create_superuser("admin@example.org"))
     assert f'href="{public.site_url()}/guide.html"' in client.get("/admin/").content.decode()

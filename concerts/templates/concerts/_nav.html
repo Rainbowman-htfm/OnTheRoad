@@ -1,0 +1,2 @@
+{# The site's own pages, on all of them but the widget. root: the way back to the home page ("../"), page: the one shown #}
+<nav class="site{% if small %} small{% endif %}" aria-label="Site">{% if page != "home" %}<a href="{{ root|default:'./' }}">On the Road</a> {% endif %}<a href="{{ root }}shows/"{% if page == "shows" %} aria-current="page"{% endif %}>Shows</a> <a href="{{ root }}bands/"{% if page == "bands" %} aria-current="page"{% endif %}>Bands</a> <a href="{{ root }}about/"{% if page == "about" %} aria-current="page"{% endif %}>About</a></nav>
