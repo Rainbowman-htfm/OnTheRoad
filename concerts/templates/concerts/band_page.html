@@ -21,6 +21,7 @@ footer { opacity: .7; }
 {% endfor %}
 </head>
 <body>
+{% include "concerts/_nav.html" with root="../" small=True %}
 <h1>{{ band.name }}</h1>
 {% if not claimed %}<p class="unclaimed">This page is maintained by On the Road, not by the band.{% if unclaimed_links.claim %} Are you in this band? <a href="{{ unclaimed_links.claim }}">Claim this page</a>.{% endif %}</p>{% endif %}
 {% if genres %}<p class="genres">{% for genre in genres %}<a href="../genre/{{ genre.slug }}/">{{ genre.name }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
@@ -46,7 +47,7 @@ footer { opacity: .7; }
 {% include "concerts/_osm_credit.html" %}
 {% if unclaimed_links.help %}<p class="credit"><a href="{{ unclaimed_links.help }}">Help keep these dates up to date</a> · <a href="{{ unclaimed_links.remove }}">Remove this page</a></p>{% endif %}
 {% include "concerts/_follow.html" with small=True %}
-<p class="credit"><a href="../data.html">Your data</a> · <a href="../">On the Road</a></p>
+<p class="credit"><a href="../data.html">Your data</a></p>
 {% include "concerts/_near_me.html" %}
 </body>
 </html>

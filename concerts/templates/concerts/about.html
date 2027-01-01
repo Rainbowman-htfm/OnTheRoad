@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About – On the Road</title>
+{% include "concerts/_open_graph.html" with title="About On the Road" description="Following a band in one tap, and our principles: no account for fans, no tracking, no ads, free software." %}
+{% include "concerts/_style.html" %}
+<style>
+body { max-width: 42rem; margin: 0 auto; padding: 1rem; }
+h2 { margin-top: 2rem; }
+li { margin-bottom: .4rem; }
+</style>
+</head>
+<body>
+{% include "concerts/_nav.html" with root="../" page="about" %}
+<h1>About On the Road</h1>
+
+<h2>Follow a band in one tap</h2>
+<p>Tap "Add to my calendar" on a band's page and their upcoming shows will appear in your phone's calendar — and stay up to date when dates change.</p>
+<p>Prefer a feed reader? Every band and every genre has an RSS feed of its upcoming shows, and there is one for <a href="../just-announced.xml">everything just announced</a>.</p>
+<p>No account to create. No email to give. We don't know who you are, and we like it that way.</p>
+
+<h2>Our principles</h2>
+<ul>
+  <li><strong>No account for fans, no tracking.</strong> No trackers, no third-party services loaded by our pages. Only bands have an account, to manage their dates.</li>
+  <li><strong>Lightweight.</strong> Static pages of a few kilobytes: fast even in Instagram's in-app browser, with a minimal footprint.</li>
+  <li><strong>Independent.</strong> No ads, no data sold. Concert dates are public information; we don't monetise them.</li>
+  <li><strong>Open.</strong> Free software under the AGPL licence: <a href="{{ source }}">read the code</a>.</li>
+</ul>
+
+<p>In a band? See the <a href="../guide.html">guide for bands</a>.</p>
+{% include "concerts/_follow.html" %}
+<p><a href="../data.html">Your data</a></p>
+</body>
+</html>

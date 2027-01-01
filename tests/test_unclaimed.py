@@ -80,9 +80,9 @@ def test_claiming_rebuilds_the_page(site, venue, django_capture_on_commit_callba
     assert "not by the band" not in (site / "damantra" / "index.html").read_text()
 
 
-def test_home_page_asks_for_bands_only_with_a_contact(site, settings):
+def test_bands_page_asks_for_bands_only_with_a_contact(site, settings):
     public.build_home()
-    assert 'href="mailto:contact@example.org?subject=Suggest%20a%20band' in (site / "index.html").read_text()
+    assert 'href="mailto:contact@example.org?subject=Suggest%20a%20band' in (site / "bands" / "index.html").read_text()
     settings.CONTACT_EMAIL = ""
     public.build_home()
-    assert "Suggest" not in (site / "index.html").read_text()
+    assert "Suggest" not in (site / "bands" / "index.html").read_text()

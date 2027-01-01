@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guide for bands – On the Road</title>
-<meta name="description" content="How to log in, add your concerts, find venues and share your dates.">
+<meta name="description" content="What you get by entering your dates here, and how to log in, add your concerts, find venues and share your dates.">
 {% include "concerts/_style.html" %}
 <style>
 body { max-width: 42rem; margin: 0 auto; padding: 1rem; }
@@ -14,11 +14,19 @@ nav ol { padding-left: 1.2rem; }
 </style>
 </head>
 <body>
-<p><a href="./">← On the Road</a></p>
+{% include "concerts/_nav.html" %}
 <h1>Guide for bands</h1>
-<p>Enter a date once: your page, your widget and your fans' calendars follow.</p>
+<p>Enter your dates once. You get:</p>
+<ul>
+  <li>a page to put in your Linktree or bio,</li>
+  <li>a widget for your own website,</li>
+  <li>a calendar feed your fans can follow,</li>
+  <li>structured data so search engines show your dates.</li>
+</ul>
+{% if contact %}<p><strong>Want your band here? <a href="mailto:{{ contact }}">Get in touch</a></strong></p>{% endif %}
 <p>Your band already has a page here, saying it is maintained by On the Road? We listed your dates from your announcements. Use its <strong>Claim this page</strong> link: we create your account, and the page is yours.</p>
-<nav>
+<p>Already have an account? <a href="login/">Log in</a></p>
+<nav aria-label="Contents">
 <ol>
   <li><a href="#log-in">Logging in</a></li>
   <li><a href="#concert">Adding a concert</a></li>
@@ -95,7 +103,7 @@ nav ol { padding-left: 1.2rem; }
 <p>Fans tap <strong>Add to my calendar</strong> on your page: your next concerts appear in their calendar and follow your changes. They need no account.</p>
 
 <h2>Your data</h2>
-<p>Your dates are public, like any concert announcement, and stay yours. <a href="data.html">What we do with your data</a>.</p>
+<p>Your dates are public, like any concert announcement: anyone can reuse them. You can change or delete them at any time. <a href="data.html">What we do with your data</a>.</p>
 {% if contact %}
 <p>A question? <a href="mailto:{{ contact }}">Contact us</a>.</p>
 {% endif %}

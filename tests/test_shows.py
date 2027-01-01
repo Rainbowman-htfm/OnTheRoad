@@ -53,7 +53,7 @@ def test_every_upcoming_show_once_in_order(site, venue):
     add_concert(splenius, venue, days=-1)
     add_concert(splenius, venue, days=3, status=Concert.Status.CANCELLED)
     html = built(site)  # by build_all: the nightly cleanup keeps shows/
-    assert re.findall(r'<a href="../(\w+)/">', html) == ["splenius", "damantra", "damantra"]
+    assert re.findall(r'<strong class="venue"><a href="../(\w+)/">', html) == ["splenius", "damantra", "damantra"]
     assert re.findall(r'datetime="(\d{4}-\d\d-\d\d)', html) == ["2027-01-06", "2027-01-16", "2027-02-03"]
     assert 'href="shows/"' in (site / "index.html").read_text()
 
