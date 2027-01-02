@@ -161,6 +161,44 @@ def test_public_files_are_served(client, band, public_dir):
     assert "Content-Encoding" not in client.get("/admin/login/", headers={"Accept-Encoding": "gzip"})  # secrets
 
 
+@pytest.mark.parametrize(
+    "address, target",
+    [
+        ("/damantra", "/damantra/"),
+        ("/damantra/widget?dates=3", "/damantra/widget/?dates=3"),
+        ("/shows?genre=metal&city=saint-%C3%A9tienne", "/shows/?genre=metal&city=saint-%C3%A9tienne"),
+        ("/genre/metal", "/genre/metal/"),
+        ("/admin", "/admin/"),
+        ("/login", "/login/"),
+    ],
+)
+def test_page_without_its_final_slash_redirects(client, band, public_dir, address, target):
+    band.genres.add(Genre.objects.create(name="Metal", slug="metal"))
+    public.build_all()
+    response = client.get(address)
+    assert (response.status_code, response["Location"]) == (301, target)
+
+
+@pytest.mark.parametrize("address", ["/nope", "/nope/", "/nope.html", "/genre", "/damantra/nope", "/guide.html/"])
+def test_missing_page_is_a_404_with_or_without_final_slash(client, band, public_dir, address):
+    public.build_all()
+    assert client.get(address, follow=True).status_code == 404
+
+
+def test_redirection_never_leaves_the_site(client, band, public_dir):
+    public.build_all()
+    # Not "//shows/", which browsers read as the address of another site called "shows"
+    assert client.get("/", PATH_INFO="//shows")["Location"] == "/%2Fshows/"
+    (public_dir.parent / "index.html").write_text("outside")
+    assert client.get("/", PATH_INFO="/shows/../../").status_code in (400, 404)
+
+
+def test_files_are_served_without_redirection(client, band, public_dir):
+    public.build_all()
+    for address in ["/guide.html", "/events.json", "/just-announced.xml", "/damantra/concerts.ics"]:
+        assert client.get(address).status_code == 200
+
+
 def test_build_all_removes_pages_of_renamed_bands(band, public_dir):
     (public_dir / "old-slug").mkdir()
     public.build_all()

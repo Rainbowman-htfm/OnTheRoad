@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib import admin
 from django.http import FileResponse, HttpRequest, HttpResponse
-from django.urls import URLPattern, URLResolver, path
+from django.urls import URLPattern, URLResolver, path, re_path
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.gzip import gzip_page
 from django.views.static import serve
@@ -35,6 +35,7 @@ if settings.SERVE_FILES:
     # ponytail: Django serving files is fine for a demo; a web server (Apache, Caddy…) should do it at scale
     urlpatterns += [
         path("static/<path:path>", serve, {"document_root": str(settings.STATIC_ROOT)}),
-        path("", public_file, {"path": ""}),  # "<path:path>" needs at least one character
-        path("<path:path>", public_file),
+        # The home page, a folder ("shows/") or a file ("guide.html"). Not "shows": matching no address, it is redirected
+        # by Django to "shows/" (APPEND_SLASH, on by default), its parameters kept
+        re_path(r"^(?P<path>|.*/|.*\.\w+)$", public_file),
     ]
