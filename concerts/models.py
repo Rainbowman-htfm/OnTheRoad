@@ -1,3 +1,4 @@
+import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.conf import settings
@@ -229,6 +230,19 @@ class Event(models.Model):
         return self.name
 
 
+# Parameters added to links to follow people, by Google, Facebook, Instagram, Microsoft, TikTok, X and Mailchimp.
+# Only known ones: others can be needed to find the concert ("session=223")
+TRACKERS = re.compile(r"(utm_\w+|fbclid|igsh(id)?|gclid|gbraid|wbraid|_gl|_ga|msclkid|ttclid|twclid|mc_[ce]id)(=|$)")
+
+
+def without_trackers(url: str) -> str:
+    """The same link without its trackers; everything else is kept as it was written."""
+    address, hash_sign, fragment = url.partition("#")
+    page, _, query = address.partition("?")
+    kept = "&".join(part for part in query.split("&") if not TRACKERS.match(part))
+    return page + (f"?{kept}" if kept else "") + hash_sign + fragment
+
+
 class Concert(models.Model):
     class Status(models.TextChoices):
         PLANNED = "planned"
@@ -317,6 +331,8 @@ class Concert(models.Model):
             self.starts_at
         ):
             self.previous_starts_at = None
+        # Often copied from a social network, which adds who clicked: visitors would pass it on to the ticket site
+        self.ticket_url = without_trackers(self.ticket_url)
         super().save(*args, **kwargs)
 
 

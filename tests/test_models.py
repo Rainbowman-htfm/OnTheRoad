@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 
-from concerts.models import Account, Band, BandLink, Concert, Membership, Venue
+from concerts.models import Account, Band, BandLink, Concert, Membership, Venue, without_trackers
 
 pytestmark = pytest.mark.django_db
 
@@ -109,3 +109,34 @@ def test_venue_country_tells_apart_two_cities_of_the_same_name():
     assert str(Venue(name="Le Bataclan", city="Paris")) == "Le Bataclan (Paris)"  # not known: as before
     with pytest.raises(ValidationError):
         Venue(name="Le Bataclan", city="Paris", country="France").full_clean()
+
+
+@pytest.mark.parametrize(
+    "link, clean",
+    [
+        ("https://tickets.example/1?fbclid=PAdGRl_aem-x", "https://tickets.example/1"),
+        ("https://tickets.example/1?utm_source=ig&utm_medium=social&fbclid=abc#book", "https://tickets.example/1#book"),
+        ("https://tickets.example/1?session=138&utm_source=a&lang=fr", "https://tickets.example/1?session=138&lang=fr"),
+        ("https://tickets.example/1?_gl=1*1pvs*_gcl_au*MTc0", "https://tickets.example/1"),
+    ],
+)
+def test_trackers_leave_a_link_when_the_concert_is_saved(concert, link, clean):
+    concert.ticket_url = link
+    concert.save()
+    concert.refresh_from_db()
+    assert concert.ticket_url == clean
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "",
+        "https://band.example/#concerts",
+        "https://shop.example/?module=QUANTITY&q=4C52C246-7B2F&pos=SILLYCONCERTS",
+        "https://tickets.example/w.php?id_evenement=25&widget_key=E25&locale=fr_FR",
+        "https://tickets.example/?next=a%2Fb+c&empty=&flag",  # kept as written, not encoded again
+        "https://tickets.example/?my_utm_source=1&fbclid2=x",  # only the exact names
+    ],
+)
+def test_other_parameters_are_kept(link):
+    assert without_trackers(link) == link

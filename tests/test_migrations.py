@@ -53,3 +53,21 @@ def test_festivals_become_events():
     executor.migrate([("concerts", "0016_festival_to_event")])
     new = executor.loader.project_state([("concerts", "0016_festival_to_event")]).apps
     assert list(new.get_model("concerts", "Event").objects.values_list("name", flat=True)) == ["Metal Fest 09"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ticket_links_lose_their_trackers():
+    executor = MigrationExecutor(connection)
+    executor.migrate([("concerts", "0021_one_off_venue")])
+    old = executor.loader.project_state([("concerts", "0021_one_off_venue")]).apps
+    band = old.get_model("concerts", "Band").objects.create(name="Damantra", slug="damantra")
+    venue = old.get_model("concerts", "Venue").objects.create(name="Le Plan", city="Ris-Orangis")
+    Concert = old.get_model("concerts", "Concert")
+    for url in ("https://tickets.example/1?session=1&fbclid=abc", "https://tickets.example/2", ""):
+        Concert.objects.create(band=band, venue=venue, starts_at="2030-05-01T20:00Z", ticket_url=url)
+
+    executor = MigrationExecutor(connection)  # reloaded: the graph changed
+    executor.migrate([("concerts", "0022_ticket_links_without_trackers")])
+    new = executor.loader.project_state([("concerts", "0022_ticket_links_without_trackers")]).apps
+    links = new.get_model("concerts", "Concert").objects.order_by("pk").values_list("ticket_url", flat=True)
+    assert list(links) == ["https://tickets.example/1?session=1", "https://tickets.example/2", ""]
